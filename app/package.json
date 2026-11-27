@@ -1,0 +1,26 @@
+{
+  "name": "celioh-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Celioh. Mobile: la PWA de www/ empaquetada como app Android con Capacitor (sin bundler ni build).",
+  "scripts": {
+    "android:crear": "cap add android && node scripts/configurar-android.mjs",
+    "android:sync": "cap sync android && node scripts/configurar-android.mjs",
+    "android:abrir": "cap open android",
+    "android:apk": "cap sync android && node scripts/configurar-android.mjs && cd android && ./gradlew assembleDebug",
+    "android:iconos": "capacitor-assets generate --android --iconBackgroundColor '#4B7FAE' --splashBackgroundColor '#F8F6EC'"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "^10.0.0",
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/background-runner": "3.0.0",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/geolocation": "^8.2.0",
+    "@capacitor/network": "^8.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^8.6.0"
+  }
+}

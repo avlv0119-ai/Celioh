@@ -1,0 +1,22 @@
+{
+  "appId": "mx.celioh.app",
+  "appName": "Celioh.",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#F8F6EC"
+  },
+  "plugins": {
+    "BackgroundRunner": {
+      "label": "mx.celioh.sync",
+      "src": "runners/background.js",
+      "event": "celiohSync",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    }
+  }
+}
