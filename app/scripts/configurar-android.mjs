@@ -47,10 +47,20 @@ const permisos = [
 const faltantes = permisos.filter((p) => !m.includes(p.match(/android:name="([^"]+)"/)[1]));
 if (faltantes.length) {
   m = m.replace('</manifest>', `\n    <!-- Celioh. -->\n    ${faltantes.join('\n    ')}\n</manifest>`);
-  fs.writeFileSync(manifiesto, m);
   console.log(`✓ AndroidManifest.xml: ${faltantes.length} permiso(s) agregados`);
 } else {
   console.log('· AndroidManifest.xml ya tenía los permisos');
 }
+
+// Sin rastreo continuo: el background runner declara ubicación en segundo plano,
+// pero Celioh. solo toma la ubicación al checar. Se quita al combinar manifiestos.
+if (!m.includes('xmlns:tools=')) {
+  m = m.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ');
+}
+if (!m.includes('ACCESS_BACKGROUND_LOCATION')) {
+  m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />\n</manifest>');
+  console.log('✓ AndroidManifest.xml: sin ubicación en segundo plano');
+}
+fs.writeFileSync(manifiesto, m);
 
 console.log('\nListo. Abre el proyecto con: npx cap open android');
