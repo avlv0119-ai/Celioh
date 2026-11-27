@@ -1,0 +1,26 @@
+# Celioh. — /api
+Options -Indexes
+DirectoryIndex hora.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Hostinger/LiteSpeed a veces no pasa el encabezado Authorization a PHP
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  # Carpetas internas: nunca accesibles desde la web
+  RewriteRule ^(lib|cron|tools)(/|$) - [F,L]
+</IfModule>
+
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+<FilesMatch "^(config\.php|config\.example\.php|schema\.sql|.*\.md)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

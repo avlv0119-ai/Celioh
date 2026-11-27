@@ -184,6 +184,7 @@ CREATE TABLE checadas (
   ancla_dispositivo_ms  BIGINT NULL,                  -- hora del teléfono en ese contacto
   ancla_perf_ms         DECIMAL(15,3) NULL,           -- performance.now() en ese contacto (misma sesión)
   desfase_sync_ms       BIGINT NULL,                  -- reloj del teléfono − servidor al sincronizar
+  max_visto_ms          BIGINT NULL,                  -- hora más alta que el teléfono había visto antes
   sospechosa            TINYINT(1) NOT NULL DEFAULT 0,
   motivo_sospecha       VARCHAR(255) NULL,
 
@@ -215,6 +216,7 @@ CREATE TABLE correcciones (
   accion              ENUM('ajustar','anular','agregar') NOT NULL,
   tipo_nuevo          ENUM('entrada','salida_comer','regreso_comer','salida') NULL,
   ocurrida_utc_nueva  DATETIME(3) NULL,
+  fecha_local_nueva   DATE NULL,
   motivo              VARCHAR(500) NOT NULL,
   admin_id            INT UNSIGNED NOT NULL,
   creado_en           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
