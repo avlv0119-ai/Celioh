@@ -1,0 +1,151 @@
+/* ==========================================================================
+   Celioh. — Tokens de diseño (fuente única para la app y el Hub)
+   Paleta: cloud 50% · celestial 25% · midnight 10% · sunlight 8% · twilight 7%
+   No usar colores sueltos en otros archivos: siempre var(--token).
+   ========================================================================== */
+
+@font-face {
+  font-family: "Manrope";
+  src: url("../fonts/manrope.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("../fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Mono";
+  src: url("../fonts/dm-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Mono";
+  src: url("../fonts/dm-mono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  /* Marca */
+  --cloud: #F8F6EC;          /* fondo marfil */
+  --celestial: #4B7FAE;      /* identidad, acciones (texto blanco solo ≥ 18.7px bold) */
+  --midnight: #2F567A;       /* contraste, acciones con texto pequeño (7.7:1 con blanco) */
+  --sunlight: #ECE7B3;       /* acentos cálidos (texto ink) */
+  --twilight: #B7B4E8;       /* acentos secundarios (texto ink) */
+  --ink: #1F2A35;            /* texto e iconografía */
+  --white: #FFFFFF;
+  --peach: #D9A78B;          /* solo atardecer de la tarjeta del cielo */
+
+  /* Tintes derivados */
+  --cloud-2: #F2EFE2;        /* superficie hundida */
+  --cloud-3: #E8E4D3;        /* bordes suaves */
+  --celestial-50: #EEF3F9;
+  --celestial-100: #E1ECF5;
+  --celestial-200: #C4D8EA;
+  --twilight-50: #F3F2FC;
+  --twilight-100: #E8E5F8;
+  --sunlight-50: #FAF8E6;
+  --ink-2: #44505C;          /* texto secundario (7.6:1 sobre cloud) */
+  --ink-3: #5F6B77;          /* texto terciario (5.3:1 sobre cloud) */
+
+  /* Estados (siempre con ícono + etiqueta) */
+  --ok-fg: #2F567A;     --ok-bg: #E1ECF5;       /* confirmado */
+  --late-fg: #80631C;   --late-bg: #ECE7B3;     /* retardo / fuera de radio */
+  --pend-fg: #5D529A;   --pend-bg: #E8E5F8;     /* pendiente / fuera de corte */
+  --err-fg: #A33F47;    --err-bg: #F9E4E5;      /* incidencia / error / sospechosa */
+  --off-fg: #44505C;    --off-bg: #ECE9DC;      /* sin conexión */
+
+  /* Superficies */
+  --bg: var(--cloud);
+  --surface: var(--white);
+  --surface-soft: #FCFBF6;
+  --border: rgba(31, 42, 53, 0.08);
+  --border-strong: rgba(31, 42, 53, 0.16);
+  --focus: #2F567A;
+
+  /* Tipografía */
+  --font-display: "Bricolage Grotesque", "Manrope", system-ui, sans-serif;
+  --font-ui: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --fs-xs: 0.75rem;    /* 12 */
+  --fs-sm: 0.875rem;   /* 14 */
+  --fs-md: 1rem;       /* 16 */
+  --fs-lg: 1.125rem;   /* 18 */
+  --fs-xl: 1.375rem;   /* 22 */
+  --fs-2xl: 1.75rem;   /* 28 */
+  --fs-3xl: 2.25rem;   /* 36 */
+  --fs-clock: clamp(3rem, 14vw, 4.25rem);
+
+  /* Espaciado base 8 (4 para detalles) */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  /* Radios */
+  --r-sm: 10px;
+  --r-btn: 14px;
+  --r-card: 20px;
+  --r-hero: 24px;
+  --r-pill: 999px;
+
+  /* Sombras ligeras */
+  --sh-1: 0 1px 2px rgba(31, 42, 53, 0.04), 0 1px 1px rgba(31, 42, 53, 0.03);
+  --sh-2: 0 6px 24px -12px rgba(47, 86, 122, 0.22), 0 2px 6px rgba(31, 42, 53, 0.04);
+  --sh-cta: 0 10px 24px -10px rgba(47, 86, 122, 0.55);
+
+  /* Movimiento */
+  --t-fast: 150ms;
+  --t-med: 220ms;
+  --t-slow: 300ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Objetivos táctiles */
+  --tap: 48px;
+
+  /* Cielo de la tarjeta hero (cambia con la hora de la sede) */
+  --sky-dia: linear-gradient(160deg, #7FA8CF 0%, #5B8CBB 45%, #4B7FAE 100%);
+  --sky-amanecer: linear-gradient(165deg, #C9C6EE 0%, #D8D3E6 45%, #ECE7B3 100%);
+  --sky-atardecer: linear-gradient(165deg, #9FA2DC 0%, #B7B4E8 45%, #D9A78B 100%);
+  --sky-noche: linear-gradient(165deg, #2F567A 0%, #263F5A 55%, #1F2A35 100%);
+  --sky-neutral: linear-gradient(160deg, #8DB0D2 0%, #6B95C0 100%);
+}
+
+/* Utilidades compartidas mínimas */
+.ico { flex: none; display: inline-block; vertical-align: middle; }
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* Badges de estado */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 26px; padding: 3px 10px 3px 8px;
+  border-radius: var(--r-pill);
+  font: 600 var(--fs-xs)/1.2 var(--font-ui);
+  white-space: nowrap;
+}
+.badge .ico { width: 14px; height: 14px; }
+.badge--ok   { color: var(--ok-fg);   background: var(--ok-bg); }
+.badge--late { color: var(--late-fg); background: var(--late-bg); }
+.badge--pend { color: var(--pend-fg); background: var(--pend-bg); }
+.badge--err  { color: var(--err-fg);  background: var(--err-bg); }
+.badge--off  { color: var(--off-fg);  background: var(--off-bg); }
+.badge--neutral { color: var(--ink-2); background: var(--cloud-2); }
+
+@keyframes celioh-spin { to { transform: rotate(360deg); } }
+.spin { animation: celioh-spin 0.9s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

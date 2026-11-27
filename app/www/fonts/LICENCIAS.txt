@@ -1,0 +1,7 @@
+Manrope (SIL Open Font License 1.1) — https://github.com/sharanda/manrope
+Bricolage Grotesque (SIL Open Font License 1.1) — https://github.com/ateliertriay/bricolage
+DM Mono (SIL Open Font License 1.1) — https://github.com/googlefonts/dm-mono
+Archivos woff2 tomados de los paquetes @fontsource (subconjunto latino).
+
+El logotipo (img/logo.svg) está trazado a partir de la tipografía Utendo (LyonsType).
+Los archivos de la fuente Utendo NO se incluyen en este repositorio.
