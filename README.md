@@ -1,0 +1,393 @@
+# Celioh.
+
+**Tu tiempo, en armonía.** Reloj checador para empresas en México donde el teléfono del colaborador *es* el reloj. Funciona sin internet: cada checada se guarda primero en el teléfono y se envía sola cuando hay señal.
+
+| Pieza | Qué es | Dónde vive |
+|---|---|---|
+| **Celioh. Mobile** (`app/www`) | PWA en HTML, CSS y JavaScript vanilla, sin build | GitHub Pages (iPhone y Android) y dentro del APK |
+| **App Android** (`app/`) | La misma PWA empaquetada con Capacitor 8 | APK que instalas en los teléfonos |
+| **API** (`api/`) | PHP 8 sin frameworks + MySQL | Hostinger (hosting compartido) |
+| **Hub** (`admin/`) | Panel web del administrador | GitHub Pages, en `/admin` |
+
+```
+Celioh/
+├── app/
+│   ├── www/                 ← la PWA (también es el webDir de Capacitor)
+│   │   ├── index.html · sw.js · manifest.webmanifest · config.js
+│   │   ├── css/  (tokens.css = design system compartido con el Hub)
+│   │   ├── js/   (app, checar, sync, db, geo, reloj, biometria, push, vistas…)
+│   │   ├── runners/background.js   ← sincronización en segundo plano (Android)
+│   │   ├── fonts/ · img/ · vendor/capacitor.js
+│   ├── capacitor.config.json · package.json
+│   ├── scripts/configurar-android.mjs
+│   └── assets/              ← fuentes para íconos y splash de Android
+├── api/
+│   ├── schema.sql · config.example.php · .htaccess · hora.php
+│   ├── empleado/  (login, perfil, sincronizar, historial, biometria, push)
+│   ├── admin/     (sesion, resumen, empleados, sedes, horarios, checadas,
+│   │               correcciones, configuracion, auditoria, push_prueba)
+│   ├── lib/  ·  cron/recordatorio_corte.php  ·  tools/
+├── admin/                   ← Hub (index.html, css/, js/, vendor/ Leaflet y SheetJS)
+├── pruebas/                 ← pruebas automáticas (API y punta a punta)
+├── scripts/servir-local.sh
+├── .github/workflows/pages.yml
+├── PRUEBAS.md               ← lista de pruebas manuales
+└── README.md
+```
+
+---
+
+## Índice
+
+1. [Datos de prueba](#1-datos-de-prueba)
+2. [Subir la API a Hostinger](#2-subir-la-api-a-hostinger)
+3. [Generar las llaves VAPID (notificaciones)](#3-generar-las-llaves-vapid)
+4. [Configurar la app y activar GitHub Pages](#4-configurar-la-app-y-activar-github-pages)
+5. [Configurar el cron del corte de nómina](#5-configurar-el-cron-del-corte-de-nómina)
+6. [Generar el APK de Android con Capacitor](#6-generar-el-apk-de-android)
+7. [Instalar en iPhone](#7-instalar-en-iphone)
+8. [Pasar a producción](#8-pasar-a-producción)
+9. [Probar en tu computadora](#9-probar-en-tu-computadora)
+10. [Cómo funciona](#10-cómo-funciona)
+11. [Seguridad](#11-seguridad)
+12. [Limitaciones conocidas y siguientes fases](#12-limitaciones-conocidas-y-siguientes-fases)
+
+---
+
+## 1. Datos de prueba
+
+`api/schema.sql` crea las tablas y una empresa **DEMO**. Todos los datos de prueba llevan «(DEMO)» en el nombre.
+
+| Quién | Acceso | Modalidad |
+|---|---|---|
+| Administrador | `admin@celioh.demo` / `Celioh2026!` | Hub |
+| Ana López | empresa `demo`, número **1001**, PIN **1234** | Home office (con sede para clima) |
+| Bruno Garza | empresa `demo`, número **1002**, PIN **2345** | Home office, sin sede |
+| Carla Treviño | empresa `demo`, número **2001**, PIN **3456** | Sitio: Oficina Centro, 150 m |
+| Diego Salinas | empresa `demo`, número **2002**, PIN **4567** | Sitio: Planta Apodaca, 300 m, turno nocturno |
+
+Las sedes DEMO están en Monterrey. Para probar «dentro del radio» desde otra ciudad, edita la sede en el Hub y colócala tocando el mapa donde estés.
+
+---
+
+## 2. Subir la API a Hostinger
+
+Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en los planes compartidos).
+
+### 2.1 Crear la base de datos
+1. Entra a **hPanel → Bases de datos → Bases de datos MySQL**.
+2. Crea la base y su usuario. Anota los **cuatro** datos: nombre de la base (`u123456789_celioh`), usuario, contraseña y host (casi siempre `localhost`).
+3. Abre **phpMyAdmin**, elige la base nueva, ve a **Importar**, sube `api/schema.sql` y pulsa **Continuar**.
+
+### 2.2 Subir los archivos
+1. En **hPanel → Sitios web → Administrador de archivos**, abre `public_html` del dominio que usarás (por ejemplo `tu-dominio.com`).
+2. Crea la carpeta `api` y sube **todo el contenido** de la carpeta `api/` del repositorio. Incluye los `.htaccess`: si el administrador oculta los archivos que empiezan con punto, actívalos en su configuración.
+   - Por FTP/SFTP (FileZilla) es igual: copia `api/` dentro de `public_html/`.
+3. En **hPanel → Avanzado → Configuración de PHP**, elige **PHP 8.2** o mayor. Las extensiones `pdo_mysql`, `openssl`, `curl` y `mbstring` ya vienen activas.
+
+### 2.3 Crear `config.php`
+1. Dentro de `public_html/api/`, duplica `config.example.php` y nómbralo **`config.php`**.
+2. Edítalo:
+   ```php
+   'db' => ['host' => 'localhost', 'nombre' => 'u123456789_celioh', 'usuario' => 'u123456789_celioh', 'clave' => 'TU-CLAVE'],
+   'cors_origenes' => ['https://avlv0119-ai.github.io', 'https://localhost'],
+   'webauthn' => ['rp_id' => 'avlv0119-ai.github.io', 'origenes' => ['https://avlv0119-ai.github.io']],
+   ```
+   - `cors_origenes`: el dominio de GitHub Pages **sin** la ruta `/Celioh` y `https://localhost` (es el origen de la app Android).
+   - `webauthn`: el mismo dominio de GitHub Pages. Si algún día mueves la app a tu propio dominio, cambia ambos.
+3. `config.php` contiene secretos: **nunca** lo subas a GitHub (ya está en `.gitignore`).
+
+### 2.4 Comprobar
+Abre `https://tu-dominio.com/api/hora.php`. Debe responder algo como `{"ok":true,"version":"1.0.0","servidor_ms":…}`.
+Abre también `https://tu-dominio.com/api/config.php`: debe dar **403 Forbidden**, lo que confirma que el `.htaccess` protege los secretos.
+
+> Si la app dice «Inicia sesión para continuar» aunque el PIN sea correcto, el servidor no está pasando el encabezado `Authorization`. Revisa que `api/.htaccess` se haya subido.
+
+---
+
+## 3. Generar las llaves VAPID
+
+Las llaves VAPID permiten mandar notificaciones Web Push al iPhone. Se generan **una sola vez**: si las cambias, cada teléfono tendrá que volver a activar los recordatorios.
+
+**Opción A: con SSH en Hostinger (recomendada).** Activa SSH en **hPanel → Avanzado → Acceso SSH** y ejecuta:
+```bash
+cd ~/domains/tu-dominio.com/public_html/api
+```
+```bash
+php tools/generar_vapid.php
+```
+Copia el bloque `'vapid' => [...]` que imprime dentro de `config.php` y cambia `sujeto` por un correo tuyo (`mailto:rh@tu-empresa.com`).
+
+**Opción B: en tu computadora con PHP**, ejecuta el mismo comando desde la carpeta `api/` del repositorio.
+
+**Opción C: con Node**, ejecuta el comando de abajo. Pega `Public Key` en `publica` y `Private Key` en `privada`; el formato es compatible.
+```bash
+npx web-push generate-vapid-keys
+```
+
+Para comprobar, ve a **Hub → Configuración → Notificaciones y servidor**: debe decir «Configurado».
+
+---
+
+## 4. Configurar la app y activar GitHub Pages
+
+### 4.1 Apuntar la app a tu API
+Edita **`app/www/config.js`** y pon la dirección de tu API, sin `/` al final:
+```js
+API_URL: 'https://tu-dominio.com/api',
+EMPRESA: 'demo',   // opcional: el código de empresa ya aparece escrito en el login
+```
+El Hub usa este mismo archivo, así que la URL se configura en un solo lugar. Cada vez que cambies archivos de la app, sube `VERSION` en `app/www/sw.js` (por ejemplo `celioh-1.0.1`) para que los teléfonos descarguen la versión nueva.
+
+### 4.2 Activar GitHub Pages
+1. Une la rama de trabajo a `main` (abre un pull request y haz *merge*). El workflow `.github/workflows/pages.yml` publica cada vez que cambia `main`.
+2. En GitHub ve a **Settings → Pages** y, en **Build and deployment → Source**, elige **GitHub Actions**.
+3. En **Actions** espera a que termine «Publicar en GitHub Pages» (también puedes lanzarlo a mano con *Run workflow*).
+4. Las direcciones quedan así (la ruta distingue mayúsculas):
+   - App: **https://avlv0119-ai.github.io/Celioh/**
+   - Hub: **https://avlv0119-ai.github.io/Celioh/admin/**
+   - Link para tus colaboradores con la empresa ya escrita: `https://avlv0119-ai.github.io/Celioh/?empresa=demo`
+
+El workflow publica solo `app/www` y `admin/`; la carpeta `api/` nunca se publica en Pages.
+
+---
+
+## 5. Configurar el cron del corte de nómina
+
+El día del corte (por defecto jueves), desde la hora del recordatorio (16:00) y antes del corte (20:00, hora de Monterrey), el servidor manda un push a quien tenga checadas pendientes o no haya sincronizado ese día. Se manda **un solo recordatorio por empresa al día**.
+
+1. Ve a **hPanel → Avanzado → Cron Jobs**.
+2. Elige **Personalizado**, con frecuencia **cada 15 minutos** (`*/15 * * * *`).
+3. En el comando escribe:
+   ```
+   /usr/bin/php /home/uXXXXXXXXX/domains/tu-dominio.com/public_html/api/cron/recordatorio_corte.php
+   ```
+   Cambia `uXXXXXXXXX` por tu usuario (aparece en la ruta del Administrador de archivos) y el dominio por el tuyo.
+4. Guarda. El script calcula la hora en la zona de cada empresa, así que no importa la zona horaria del servidor de Hostinger.
+
+Para probarlo por SSH sin esperar al jueves:
+```bash
+php ~/domains/tu-dominio.com/public_html/api/cron/recordatorio_corte.php --simular --forzar
+```
+`--simular` solo muestra a quién le tocaría, sin enviar nada. `--forzar` ignora el día y la hora.
+
+El día y la hora del corte se cambian en **Hub → Configuración → Corte de nómina**.
+
+---
+
+## 6. Generar el APK de Android
+
+La app Android es la misma carpeta `app/www`; no hay build de JavaScript.
+
+### 6.1 Requisitos (una vez)
+- **Node.js 20 o mayor**.
+- **Android Studio** (trae el SDK de Android y Java 21).
+
+### 6.2 Crear el proyecto Android (una vez)
+```bash
+cd app
+```
+```bash
+npm install
+```
+```bash
+npx cap add android
+```
+```bash
+node scripts/configurar-android.mjs
+```
+```bash
+npm run android:iconos
+```
+- `configurar-android.mjs` agrega los permisos (ubicación, notificaciones, biometría) y la carpeta del motor JavaScript que exige el background runner. Puedes correrlo varias veces sin problema.
+- `android:iconos` es opcional: genera los íconos y la pantalla de inicio a partir de `app/assets/`.
+
+### 6.3 Compilar el APK
+**Con Android Studio:**
+```bash
+npx cap open android
+```
+Después, en el menú, elige **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
+
+**Desde la terminal:**
+```bash
+npm run android:apk
+```
+El APK queda en `app/android/app/build/outputs/apk/debug/app-debug.apk`. Cópialo al teléfono y ábrelo; Android pedirá permitir «instalar apps de origen desconocido».
+
+Para un APK de producción firmado, usa **Build → Generate Signed Bundle / APK** en Android Studio y guarda el `.jks` en un lugar seguro, nunca en el repositorio.
+
+### 6.4 Cada vez que cambies la app
+```bash
+npm run android:sync
+```
+Luego vuelve a compilar.
+
+### 6.5 Notas de Android
+- **Sincronización con la app cerrada.** El background runner corre cada ~15 minutos; es el mínimo que permite Android, y el sistema puede retrasarlo para ahorrar batería. En teléfonos Xiaomi, Huawei, Samsung y Oppo conviene desactivar la optimización de batería de Celioh. (guía por marca: <https://dontkillmyapp.com>).
+- **Biometría.** Usa la huella o el reconocimiento facial del sistema (BiometricPrompt). Celioh. nunca recibe la huella ni el rostro.
+- **Recordatorios.** En Android son notificaciones locales del runner, así que no se necesita Firebase.
+
+---
+
+## 7. Instalar en iPhone
+
+En iPhone, Celioh. es una PWA instalada en la pantalla de inicio. Si alguien la abre en Safari sin instalarla, la app bloquea el checado y muestra la guía:
+
+1. Abre **https://avlv0119-ai.github.io/Celioh/** en **Safari**.
+2. Toca **Compartir** (el cuadro con la flecha). En iOS 26, si no lo ves, toca primero **•••**.
+3. Elige **Agregar a pantalla de inicio** y luego **Agregar**.
+4. Abre Celioh. desde el ícono nuevo e inicia sesión **con internet** la primera vez.
+5. En **Perfil**, activa **Face ID** y **Recordatorios** (las notificaciones requieren iOS 16.4 o posterior).
+
+¿Por qué es obligatorio instalarla? Safari puede borrar los datos de sitios no instalados que llevan días sin usarse, y eso perdería checadas guardadas sin internet. Además, en iPhone las notificaciones solo funcionan con la app instalada.
+
+---
+
+## 8. Pasar a producción
+
+1. Crea tu empresa real con su administrador (por SSH, desde `public_html/api`):
+   ```bash
+   php tools/crear_empresa.php --codigo=miempresa --nombre="Mi Empresa S.A. de C.V." --correo=rh@miempresa.com --admin="Nombre de RH" --clave="Una-Contraseña-Larga"
+   ```
+2. Entra al Hub con ese correo y crea, en este orden, **Sedes** (tocando el mapa), **Horarios** (en Configuración) y **Colaboradores**.
+3. Cuando ya no necesites la empresa DEMO, desactívala. Así no se borra nada, pero ya nadie puede entrar con ella:
+   ```sql
+   UPDATE organizaciones SET activo = 0 WHERE codigo = 'demo';
+   ```
+4. Comparte con tus colaboradores el link `https://avlv0119-ai.github.io/Celioh/?empresa=miempresa`, o el APK.
+
+¿Un PIN olvidado? En **Hub → Colaboradores → Editar** escribe un PIN nuevo; eso también desbloquea la cuenta. ¿Cambió de teléfono? Usa **Más → Restablecer Face ID / huella**.
+
+---
+
+## 9. Probar en tu computadora
+
+Necesitas PHP 8.1+, MySQL o MariaDB y Node 20+.
+
+1. Crea la base local e importa el esquema:
+   ```bash
+   mysql -u root -e "CREATE DATABASE celioh CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+   ```
+   ```bash
+   mysql -u root celioh < api/schema.sql
+   ```
+2. Crea `api/config.php` con tus datos locales:
+   - `cors_origenes`: `['http://localhost:8080']`
+   - `webauthn`: `['rp_id' => 'localhost', 'origenes' => ['http://localhost:8080']]`
+3. Levanta la app, el Hub y la API:
+   ```bash
+   bash scripts/servir-local.sh
+   ```
+   Abre `http://localhost:8080/?empresa=demo` y `http://localhost:8080/admin/`. En localhost, `config.js` apunta solo a la API en el puerto 8090.
+4. (Opcional) Genera dos semanas de checadas de ejemplo mediante la API real:
+   ```bash
+   CELIOH_API=http://127.0.0.1:8090/api node pruebas/generar-datos-demo.mjs
+   ```
+
+### Pruebas automáticas
+Primero vuelve a cargar la base desde `api/schema.sql`. Después corre:
+```bash
+CELIOH_API=http://127.0.0.1:8090/api CELIOH_CONFIG=$PWD/api/config.php node --test --test-concurrency=1 "pruebas/*.test.mjs"
+```
+Son 30 pruebas de la API. Cubren:
+- Login y bloqueo de cuentas.
+- Idempotencia por UUID.
+- Geocerca.
+- Antitrampa de hora.
+- Corte de nómina.
+- Firmas WebAuthn.
+- Hub, correcciones y auditoría.
+- Aislamiento entre empresas.
+
+Pruebas de punta a punta con Playwright (necesitan `npm i -D playwright`):
+```bash
+node pruebas/app.e2e.cjs ./capturas
+```
+```bash
+node pruebas/hub.e2e.cjs ./capturas
+```
+- `app.e2e.cjs` revisa checar en línea, sin internet, recargar sin señal, el envío al volver la señal, el rechazo fuera del radio y la pantalla de instalación del iPhone.
+- `hub.e2e.cjs` revisa el login, los KPIs, filtros, el ajuste auditado, el Excel, las altas y el mapa.
+
+La lista de pruebas manuales en teléfonos reales está en **[PRUEBAS.md](PRUEBAS.md)**.
+
+---
+
+## 10. Cómo funciona
+
+### Checar (un toque)
+1. **Identidad.** Si el colaborador activó Face ID o huella, se le pide en ese momento. En iPhone se usa WebAuthn: la firma queda atada a esa checada exacta y el servidor la verifica al sincronizar, aunque se haya checado sin internet. Si cancela, se usa el PIN, verificado en el teléfono contra un hash PBKDF2.
+2. **Ubicación.** Se lee el GPS, que funciona sin datos. Si la precisión es peor de 100 m, la app avisa y sigue intentando. Después de 25 s, el colaborador puede reintentar o registrar con esa precisión, que queda guardada.
+3. **Geocerca.** Los colaboradores **de sitio** solo pueden checar dentro del radio de su sede (fórmula de Haversine); fuera del radio no se guarda nada. Los de **home office** checan desde cualquier lugar y también se guarda su ubicación.
+4. **Guardar.** La checada se guarda primero en **IndexedDB** con:
+   - UUID generado en el teléfono, colaborador y tipo.
+   - Hora del dispositivo, `performance.now()` y ancla de hora.
+   - Latitud, longitud y precisión.
+   - Si estaba dentro del radio y su estado (`pendiente`).
+5. **Enviar.** Se manda en un solo POST con todas las pendientes. La pantalla solo dice «Confirmada» si el servidor la confirmó; si no, dice «Guardada en el teléfono · pendiente de envío».
+
+### Cola de sincronización
+- **Cuándo se envía:** al abrir la app, al recuperar la conexión (evento `online`), después de cada checada y cada minuto mientras haya pendientes.
+- **Chrome/Android web:** además usa Background Sync desde el service worker.
+- **App Android:** la app copia la cola al background runner, que la envía cada ~15 min aunque la app esté cerrada (no puede leer IndexedDB). `@capacitor/network` dispara el envío al volver la señal.
+- **iPhone:** no permite sincronizar en segundo plano. Por eso hay un **banner rojo** permanente con las checadas sin enviar y un **push** el día del corte.
+- **Nunca duplica:** el servidor ignora los UUID repetidos, así que reenviar la cola (desde la app, el runner o el service worker) no crea checadas dobles.
+
+### Antitrampa de hora
+Cada respuesta del servidor deja un «ancla»: la hora del servidor, la del teléfono y `performance.now()`. La app también recuerda la hora más alta que ha visto. Al sincronizar, el servidor **marca como sospechosa** (nunca rechaza) una checada si pasa alguna de estas seis cosas:
+1. Su hora está en el futuro.
+2. El reloj del teléfono está desfasado más de la tolerancia (5 min por defecto).
+3. Su hora es anterior al último contacto con el servidor.
+4. Con la app abierta, la hora no cuadra con el tiempo transcurrido de `performance.now()`.
+5. El reloj cambió entre el último contacto y el envío.
+6. El reloj retrocedió respecto a la hora más alta vista.
+
+El motivo queda escrito en la checada y se ve en el Hub.
+
+### Corte de nómina
+- Se configura en el Hub; por defecto es el jueves a las 20:00, America/Monterrey.
+- Cada checada guarda el corte que cierra su periodo. Si llega al servidor después de ese corte, conserva su fecha y hora original y se marca **fuera de corte**.
+
+### Correcciones y auditoría
+- La checada original **nunca se modifica**. Ajustar, anular o agregar una checada olvidada crea una corrección versionada, con motivo obligatorio.
+- Todo cambio en el Hub queda en **Auditoría**: quién, qué, cuándo, motivo, antes y después.
+
+### Multiempresa
+- Cada tabla lleva `organizacion_id` y la API filtra siempre por la empresa del token, nunca por un parámetro del navegador.
+- La prueba automática «aislamiento» comprueba que un administrador de otra empresa no puede ver ni tocar datos ajenos.
+
+---
+
+## 11. Seguridad
+
+- **PINs y contraseñas:** se guardan con `password_hash`. Hay bloqueo de 15 min tras 5 intentos fallidos y el mensaje de error es el mismo para empresa, número o PIN incorrectos.
+- **Consultas:** siempre con **PDO y sentencias preparadas** (sin emulación).
+- **Tokens:** son 32 bytes aleatorios y en la base solo se guarda su SHA-256. Los de colaborador vencen a los 30 días y se renuevan al sincronizar; los de administrador vencen a las 8 horas.
+- **CORS:** solo acepta orígenes de la lista blanca de `config.php`.
+- **Secretos:** la base y las llaves VAPID viven solo en `config.php` (en `.gitignore`), y el `.htaccess` bloquea `lib/`, `cron/`, `tools/` y `config.php`.
+- **Ubicación:** solo se toma al checar; no hay rastreo continuo.
+- **Biometría:** la del propio teléfono. Celioh. nunca recibe ni guarda rostros ni huellas.
+- **Hub:** la sesión del administrador vive en `sessionStorage` y se borra al cerrar la pestaña.
+
+No afirmamos cumplimiento legal (LFPDPPP, NOM-035, etc.) sin una revisión específica. Publica un aviso de privacidad que mencione la ubicación al checar.
+
+---
+
+## 12. Limitaciones conocidas y siguientes fases
+
+**Limitaciones conocidas:**
+- **GPS y fraude:** el GPS no garantiza que no haya fraude; un teléfono con ubicación simulada puede engañarlo. El servidor recalcula la geocerca, pero no puede detectar ubicaciones falsas.
+- **`performance.now()`:** se reinicia al cerrar la app. Si alguien adelanta el reloj, checa sin señal y luego lo regresa antes de sincronizar, solo se detecta si la app siguió abierta o si hubo un contacto posterior con el servidor.
+- **Fuentes externas:** Open-Meteo (clima) y Nominatim (búsqueda de direcciones en el Hub) son servicios gratuitos con límites de uso. Si fallan, la checada y el mapa siguen funcionando.
+- **Logo:** está trazado a partir de **Utendo** (LyonsType, comercial). Los archivos de la fuente **no** se incluyen en el repositorio.
+- **iOS:** no permite sincronización en segundo plano en PWAs; por eso existen el banner rojo y el push del corte.
+
+**Siguientes fases** (fuera de esta entrega, según la especificación):
+- Solicitudes (vacaciones, permisos, correcciones pedidas por el colaborador).
+- Incidencias con aprobación y tiempo extra autorizado.
+- Turnos rotativos y flexibles, y días festivos.
+- Roles de supervisor, RRHH y nóminas, más el superadministrador Nembo.
+- Importar colaboradores desde CSV o Excel.
+- Reportes en PDF.
+- Modo oscuro.

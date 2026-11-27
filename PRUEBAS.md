@@ -1,0 +1,124 @@
+# Pruebas manuales de Celioh.
+
+Hazlas en teléfonos reales, con la API en Hostinger y la app publicada (ver [README](README.md)). Marca cada casilla al terminar.
+Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana **1001 / 1234** (home office).
+
+**Antes de empezar:** en el Hub, edita **Oficina Centro (DEMO)** y colócala tocando el mapa **donde estás tú**, con radio de 150 m. Así podrás probar «dentro» y «fuera» del radio.
+
+---
+
+## A. Las cuatro pruebas principales
+
+### 1. Checar sin internet
+**iPhone** (app instalada) y **Android** (APK):
+- [ ] Inicia sesión con internet como Carla (2001 / 3456).
+- [ ] Activa el **modo avión** (puedes dejar el Wi-Fi apagado y el GPS encendido).
+- [ ] Cierra la app por completo y vuelve a abrirla. **Esperado:** abre normal, sin pantalla de error, y el indicador dice «Sin conexión».
+- [ ] Toca **Registrar entrada**. **Esperado:**
+  - Pide Face ID / huella (si lo activaste), luego obtiene la ubicación.
+  - Termina con «Entrada guardada» y la insignia lavanda **«Guardada en el teléfono · pendiente de envío»**.
+  - Nunca dice «Confirmada».
+- [ ] **Esperado:** aparece el **banner rojo** «Tienes 1 checada sin enviar. Conéctate a internet.» en todas las pestañas.
+- [ ] Registra también **Salir a comer**. **Esperado:** el banner dice «2 checadas» y en «Registros de hoy» ambas dicen «Pendiente de envío».
+- [ ] En el Hub (otra computadora con internet), **Asistencia**. **Esperado:** esas checadas **todavía no** aparecen.
+
+### 2. Sincronizar al volver la señal
+- [ ] Quita el modo avión con la app **abierta**. **Esperado:**
+  - En pocos segundos aparece «2 checadas enviadas».
+  - El banner rojo desaparece.
+  - Los registros cambian a **«Confirmada»**.
+- [ ] Repite con la app **cerrada**:
+  - Haz 1 checada sin señal y cierra la app. Quita el modo avión y **no abras** la app.
+  - **Android:** espera ~15 a 30 min (background runner). **Esperado:** la checada aparece en el Hub sin haber abierto la app.
+  - **iPhone:** iOS no permite enviar en segundo plano. **Esperado:** se envía en cuanto abres la app.
+- [ ] En el Hub → **Asistencia**. **Esperado:**
+  - Están las checadas con la **hora en que se tomaron** (no la hora de envío).
+  - En el detalle, «Recibida en el servidor» muestra la hora real de llegada.
+- [ ] **Sin duplicados:** sin señal, toca **Perfil → Sincronizar ahora** varias veces y luego conéctate. **Esperado:** cada checada aparece **una sola vez** en el Hub.
+
+### 3. Intentar checar fuera del radio
+- [ ] Como Carla (sitio), aléjate más de 150 m de la sede, o en el Hub mueve la sede a otro lugar y en la app toca **Perfil → Sincronizar ahora**.
+- [ ] Toca **Registrar entrada**. **Esperado:**
+  - Aparece «Estás fuera de tu zona de trabajo», con la distancia y el radio permitido.
+  - Dice «No se guardó ninguna checada» y no aparece nada pendiente.
+- [ ] Prueba lo mismo **sin internet**. **Esperado:** el bloqueo funciona igual, porque la sede y su radio quedaron guardados en el teléfono.
+- [ ] Inicia sesión como Ana (home office) en ese mismo lugar. **Esperado:**
+  - Sí puede checar.
+  - En el Hub la checada trae ubicación y distancia, sin la marca «Fuera de radio».
+
+### 4. Instalar en iPhone
+- [ ] Abre la URL de la app en **Safari** sin instalarla. **Esperado:**
+  - Pantalla «Instala Celioh. en tu iPhone» con 2 pasos ilustrados y flechas animadas.
+  - **No** aparece el login ni hay forma de checar.
+- [ ] Sigue los pasos: **Compartir → Agregar a pantalla de inicio → Agregar**.
+- [ ] Abre desde el ícono. **Esperado:** abre a pantalla completa (sin la barra de Safari), con el login.
+- [ ] Inicia sesión. En **Perfil**, activa **Face ID** y **Recordatorios**. **Esperado:** iOS pide permiso para notificaciones y Face ID; los interruptores quedan encendidos.
+- [ ] En el Hub → **Configuración → Notificación de prueba**, envíasela a esa persona. **Esperado:** llega la notificación al iPhone; al tocarla, abre Celioh.
+
+---
+
+## B. Pruebas complementarias
+
+### Antitrampa de hora
+- [ ] Con internet, abre la app (eso deja el ancla de hora). Activa el modo avión.
+- [ ] En el teléfono, desactiva «Fecha y hora automáticas» y atrasa el reloj 1 hora.
+- [ ] Checa, vuelve a poner la hora automática y conéctate. **Esperado:**
+  - En el Hub la checada aparece **«Sospechosa»** (no se rechaza).
+  - El motivo dice, por ejemplo, «Hora anterior al último contacto con el servidor».
+
+### Corte de nómina
+- [ ] En **Hub → Configuración**, pon el corte **hoy**, unos minutos después de la hora actual.
+- [ ] Sin internet, checa **antes** del corte. Conéctate **después** del corte. **Esperado:**
+  - La checada conserva su hora original y aparece **«Fuera de corte»**.
+  - El filtro «Fuera de corte» de Asistencia la muestra.
+- [ ] Recordatorio push:
+  - Configura el recordatorio unos minutos en el futuro.
+  - Deja un colaborador sin sincronizar ese día.
+  - Espera a que corra el cron. **Esperado:** le llega «Hoy es el corte de nómina» una sola vez.
+
+### Jornada y acciones válidas
+- [ ] Sin jornada iniciada. **Esperado:** solo aparece «Registrar entrada».
+- [ ] En jornada. **Esperado:** aparecen «Salir a comer» y «Registrar salida»; se puede salir sin comer.
+- [ ] En comida. **Esperado:** aparece «Regresar de comer».
+- [ ] Toca dos veces seguidas la misma acción. **Esperado:** la app pide confirmar «Ya registraste… ¿registrar otra vez?».
+- [ ] Como Diego (turno nocturno 22:00–06:00), checa entrada en la noche y salida en la madrugada. **Esperado:** las horas cuentan completas en el día de la entrada.
+
+### Sesión
+- [ ] En el Hub, en el colaborador, usa **Más → Cerrar sus sesiones**. Luego checa sin internet y conéctate. **Esperado:**
+  - Aparece «Tu sesión venció. Ingresa tu PIN…».
+  - Al escribir el PIN, se envían las checadas guardadas.
+- [ ] Intenta **Cerrar sesión** con checadas pendientes. **Esperado:** no lo permite y explica por qué.
+- [ ] PIN incorrecto 5 veces. **Esperado:** bloqueo de 15 minutos. En el Hub, «Desbloquear» lo libera.
+
+### Hub
+- [ ] **Colaboradores:** alta de uno de sitio sin sede. **Esperado:** no lo permite. Con sede y PIN, sí.
+- [ ] **Sedes:** crea una sede tocando el mapa y ajusta el radio. **Esperado:** el círculo cambia en vivo.
+- [ ] **Asistencia → detalle:** ajusta la hora con motivo. **Esperado:**
+  - La fila dice «Corregida» y muestra la hora original.
+  - En **Auditoría** aparece el cambio con antes y después.
+- [ ] **Anular** una checada. **Esperado:** deja de contar en horas y en el Excel queda como «Anulada».
+- [ ] **Exportar a Excel** con filtros. **Esperado:** el archivo trae las hojas «Checadas» y «Jornadas» (horas por colaborador y día).
+- [ ] Inicia sesión con un administrador de **otra empresa**. **Esperado:** no ve colaboradores ni checadas de la empresa DEMO.
+
+### Accesibilidad
+- [ ] Navega el Hub solo con el teclado (Tab, Enter, Escape). **Esperado:** el foco siempre es visible y Escape cierra los diálogos, incluso con el foco en el mapa.
+- [ ] Activa **Reducir movimiento** en el teléfono. **Esperado:** las flechas animadas y las transiciones se detienen.
+- [ ] Revisa con VoiceOver o TalkBack que los estados se lean como texto («Pendiente de envío», «Confirmada»…), no solo como color.
+
+---
+
+## C. Resultado de las pruebas automáticas (entorno de desarrollo)
+
+| Prueba | Resultado |
+|---|---|
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (30 casos) | ✅ 30/30 |
+| Cifrado Web Push (aes128gcm) y firma VAPID, descifrado con Node | ✅ |
+| `pruebas/app.e2e.cjs`: en línea, sin red, recarga sin red, reenvío al volver la señal, fuera de radio, PIN incorrecto, pantalla de instalación en iPhone | ✅ |
+| `pruebas/hub.e2e.cjs`: login, KPIs, tooltip, filtros, ajuste auditado, Excel, alta, mapa, auditoría, vista móvil | ✅ |
+| Compilación del APK de depuración (Capacitor 8 + background runner + plugins) | ✅ `app-debug.apk` |
+
+Lo que solo puede probarse en teléfonos reales:
+- Face ID / huella reales.
+- Push en iPhone.
+- Background runner con la app cerrada.
+- GPS en exteriores.

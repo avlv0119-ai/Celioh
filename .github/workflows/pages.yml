@@ -1,0 +1,46 @@
+# Publica la app (app/www) en la raíz y el Hub (admin/) en /admin de GitHub Pages.
+# La carpeta api/ NO se publica aquí: vive en Hostinger.
+#   App: https://<usuario>.github.io/<repositorio>/
+#   Hub: https://<usuario>.github.io/<repositorio>/admin/
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Armar el sitio
+        run: |
+          mkdir -p _site
+          cp -r app/www/. _site/
+          cp -r admin _site/admin
+          rm -rf _site/runners        # el runner solo se usa dentro de la app Android
+          touch _site/.nojekyll
+          echo "Archivos publicados:" && find _site -maxdepth 2 | sort
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: despliegue
+        uses: actions/deploy-pages@v4
