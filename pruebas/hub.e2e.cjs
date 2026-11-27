@@ -13,7 +13,7 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('•', ...a);
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: JSON.parse(process.env.CELIOH_CHROME_ARGS || '[]') });
   const ctx = await b.newContext({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1, locale: 'es-MX', timezoneId: 'America/Monterrey', acceptDownloads: true });
   const p = await ctx.newPage();
   const errores = [];
@@ -50,6 +50,7 @@ const log = (...a) => console.log('•', ...a);
   await esperar(700);
 
   // Detalle + ajuste
+  const idAjustada = await p.getAttribute('.tabla tbody tr', 'data-id');
   await p.click('.tabla tbody tr');
   await p.waitForSelector('.detalle-grid');
   await esperar(1500);
@@ -59,7 +60,7 @@ const log = (...a) => console.log('•', ...a);
   await p.fill('dialog textarea[name=motivo]', 'Ajuste de prueba confirmado con el supervisor');
   await p.click('dialog button[type=submit]');
   await esperar(900);
-  log('badge tras ajuste:', await p.$$eval('.tabla tbody tr:first-child .badge', (b) => b.map((x) => x.textContent.trim()).join(', ')));
+  log('badge tras ajuste:', await p.$$eval(`.tabla tbody tr[data-id="${idAjustada}"] .badge`, (b) => b.map((x) => x.textContent.trim()).join(', ')));
 
   // Excel
   const [descarga] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('[data-exportar]')]);

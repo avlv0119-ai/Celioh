@@ -13,7 +13,7 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('•', ...a);
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: JSON.parse(process.env.CELIOH_CHROME_ARGS || '[]') });
   const ctx = await b.newContext({
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     geolocation: OFICINA, permissions: ['geolocation'], locale: 'es-MX', timezoneId: 'America/Monterrey',
