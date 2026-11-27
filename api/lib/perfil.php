@@ -20,22 +20,63 @@ function sede_publica(?array $s): ?array
     ];
 }
 
+/**
+ * Turno de cada día laboral: [dow => {entrada, salida, comida_min, cruza_medianoche}].
+ * Si el horario no tiene "semana", todos sus días usan las horas base.
+ */
+function semana_de(array $h): array
+{
+    $semana = [];
+    $json = !empty($h['semana']) ? json_decode((string) $h['semana'], true) : null;
+    if (is_array($json)) {
+        foreach ($json as $dow => $t) {
+            $dow = (int) $dow;
+            if ($dow < 1 || $dow > 7 || !is_array($t) || empty($t['entrada']) || empty($t['salida'])) {
+                continue;
+            }
+            $semana[$dow] = [
+                'entrada' => substr((string) $t['entrada'], 0, 5),
+                'salida' => substr((string) $t['salida'], 0, 5),
+                'comida_min' => (int) ($t['comida_min'] ?? 0),
+            ];
+        }
+    }
+    if (!$semana) {
+        foreach (array_filter(explode(',', (string) $h['dias']), 'strlen') as $dow) {
+            $semana[(int) $dow] = [
+                'entrada' => substr((string) $h['hora_entrada'], 0, 5),
+                'salida' => substr((string) $h['hora_salida'], 0, 5),
+                'comida_min' => (int) $h['comida_min'],
+            ];
+        }
+    }
+    ksort($semana);
+    foreach ($semana as &$t) {
+        $t['cruza_medianoche'] = $t['salida'] <= $t['entrada'];
+    }
+    return $semana;
+}
+
 function horario_publico(?array $h): ?array
 {
     if (!$h) {
         return null;
     }
-    $entrada = substr($h['hora_entrada'], 0, 5);
-    $salida = substr($h['hora_salida'], 0, 5);
+    $semana = semana_de($h);
+    $primero = $semana ? reset($semana) : ['entrada' => substr($h['hora_entrada'], 0, 5), 'salida' => substr($h['hora_salida'], 0, 5), 'comida_min' => (int) $h['comida_min'], 'cruza_medianoche' => false];
+    $distintos = count(array_unique(array_map(fn($t) => $t['entrada'] . $t['salida'] . $t['comida_min'], $semana))) > 1;
     return [
         'id' => (int) $h['id'],
         'nombre' => $h['nombre'],
-        'hora_entrada' => $entrada,
-        'hora_salida' => $salida,
-        'dias' => array_map('intval', array_filter(explode(',', (string) $h['dias']), 'strlen')),
+        // Campos base (compatibilidad): el turno del primer día laboral
+        'hora_entrada' => $primero['entrada'],
+        'hora_salida' => $primero['salida'],
+        'comida_min' => $primero['comida_min'],
+        'cruza_medianoche' => $primero['cruza_medianoche'],
+        'dias' => array_keys($semana),
         'tolerancia_min' => (int) $h['tolerancia_min'],
-        'comida_min' => (int) $h['comida_min'],
-        'cruza_medianoche' => $salida <= $entrada,
+        'semana' => (object) $semana,     // {"1": {...}, "6": {...}}
+        'por_dia' => $distintos,          // true si algún día tiene horas distintas
     ];
 }
 
@@ -65,6 +106,9 @@ function datos_perfil(array $emp): array
             'nombre' => $emp['nombre'],
             'departamento' => $emp['departamento'],
             'modalidad' => $emp['modalidad'],
+            'puesto' => $emp['puesto'] ?? null,
+            'unidad' => $emp['unidad'] ?? null,
+            'fecha_ingreso' => $emp['fecha_ingreso'] ?? null,
         ],
         'organizacion' => ['codigo' => $emp['org_codigo'], 'nombre' => $emp['org_nombre']],
         'sede' => sede_publica($sede),

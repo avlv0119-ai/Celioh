@@ -2,12 +2,15 @@
 /**
  * Colaboradores de la empresa del administrador.
  * GET    ?q=texto&bajas=1                → lista
- * POST   { numero, nombre, departamento, modalidad, sede_id, horario_id, pin }  → alta
+ * POST   { numero, nombre, departamento, modalidad, sede_id, horario_id, pin, …ficha }  → alta
+ *        ficha: unidad, puesto, salario, salario_periodo, fecha_ingreso, nss, rfc, curp,
+ *               correo, celular, calle, numero_domicilio, colonia, cp
  * PUT    ?id=N { …mismos campos; pin opcional; activo }                         → edición
  * DELETE ?id=N { motivo }                                                        → baja lógica
  * POST   ?id=N { accion: "restablecer_biometria" | "desbloquear" | "cerrar_sesiones" }
  */
 require __DIR__ . '/../lib/bootstrap.php';
+require __DIR__ . '/../lib/colaboradores.php';
 
 $m = metodo('GET', 'POST', 'PUT', 'DELETE');
 $admin = requerir_admin();
@@ -21,6 +24,15 @@ function empleado_de_org(int $id, int $org): array
         fallar('Colaborador no encontrado.', 404);
     }
     return $e;
+}
+
+function guardar_ficha(int $id, array $ficha): void
+{
+    if (!$ficha) {
+        return;
+    }
+    $set = implode(', ', array_map(fn($k) => "{$k} = ?", array_keys($ficha)));
+    q("UPDATE empleados SET {$set} WHERE id = ?", array_merge(array_values($ficha), [$id]));
 }
 
 function sin_secretos(array $e): array
@@ -63,12 +75,15 @@ if ($m === 'GET') {
         $where[] = 'e.activo = 1';
     }
     if (!empty($_GET['q'])) {
-        $where[] = '(e.nombre LIKE ? OR e.numero_empleado LIKE ? OR e.departamento LIKE ?)';
+        $where[] = '(e.nombre LIKE ? OR e.numero_empleado LIKE ? OR e.departamento LIKE ? OR e.puesto LIKE ? OR e.unidad LIKE ?
+                     OR e.rfc LIKE ? OR e.curp LIKE ? OR e.nss LIKE ? OR e.correo LIKE ?)';
         $like = '%' . str_replace(['%', '_'], ['\%', '\_'], trim((string) $_GET['q'])) . '%';
-        array_push($p, $like, $like, $like);
+        array_push($p, $like, $like, $like, $like, $like, $like, $like, $like, $like);
     }
     $lista = filas(
         'SELECT e.id, e.numero_empleado, e.nombre, e.departamento, e.modalidad, e.sede_id, e.horario_id, e.activo,
+                e.unidad, e.puesto, e.salario, e.salario_periodo, e.fecha_ingreso, e.nss, e.rfc, e.curp, e.correo, e.celular,
+                e.calle, e.numero_domicilio, e.colonia, e.cp,
                 e.ultima_sincronizacion, e.pendientes_reportadas, e.bloqueado_hasta, e.creado_en,
                 s.nombre AS sede_nombre, h.nombre AS horario_nombre,
                 (SELECT COUNT(*) FROM credenciales_biometricas b WHERE b.empleado_id = e.id) AS biometrias,
@@ -84,6 +99,7 @@ if ($m === 'GET') {
         foreach (['id', 'sede_id', 'horario_id', 'activo', 'pendientes_reportadas', 'biometrias', 'notificaciones'] as $k) {
             $e[$k] = $e[$k] === null ? null : (int) $e[$k];
         }
+        $e['salario'] = $e['salario'] === null ? null : (float) $e['salario'];
         $e['ultima_sincronizacion_ms'] = $e['ultima_sincronizacion'] ? ms_desde_utc($e['ultima_sincronizacion']) : null;
         $e['bloqueado'] = minutos_bloqueado($e) > 0;
         unset($e['ultima_sincronizacion'], $e['bloqueado_hasta']);
@@ -105,13 +121,16 @@ if ($m === 'POST' && $id === null) {
     if (valor('SELECT 1 FROM empleados WHERE organizacion_id = ? AND numero_empleado = ?', [$org, $c['numero_empleado']])) {
         fallar('Ya existe un colaborador con ese número.', 409, ['campo' => 'numero']);
     }
+    $ficha = ficha_o_fallar($org, $d);
     q(
         'INSERT INTO empleados (organizacion_id, numero_empleado, nombre, departamento, pin_hash, modalidad, sede_id, horario_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [$org, $c['numero_empleado'], $c['nombre'], $c['departamento'], password_hash($pin, PASSWORD_DEFAULT),
          $c['modalidad'], is_int($c['sede_id']) ? $c['sede_id'] : null, is_int($c['horario_id']) ? $c['horario_id'] : null]
     );
-    $nuevo = empleado_de_org((int) db()->lastInsertId(), $org);
+    $nuevoId = (int) db()->lastInsertId();
+    guardar_ficha($nuevoId, $ficha);
+    $nuevo = empleado_de_org($nuevoId, $org);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'empleado.crear', 'empleado', (int) $nuevo['id'], null, null, sin_secretos($nuevo));
     responder(['empleado' => sin_secretos($nuevo)], 201);
 }
@@ -157,6 +176,11 @@ if ($m === 'PUT') {
     if ($c['numero_empleado'] !== null && $c['numero_empleado'] !== $antes['numero_empleado']
         && valor('SELECT 1 FROM empleados WHERE organizacion_id = ? AND numero_empleado = ? AND id <> ?', [$org, $c['numero_empleado'], $id])) {
         fallar('Ya existe un colaborador con ese número.', 409, ['campo' => 'numero']);
+    }
+    $ficha = ficha_o_fallar($org, $d, $id);
+    foreach ($ficha as $col => $v) {
+        $set[] = "{$col} = ?";
+        $p[] = $v;
     }
     $pinCambiado = false;
     if (isset($d['pin']) && $d['pin'] !== '') {

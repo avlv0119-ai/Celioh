@@ -43,7 +43,7 @@ if ($sedeId) {
 }
 $empleados = filas(
     "SELECT e.id, e.nombre, e.numero_empleado, e.modalidad, e.sede_id, e.pendientes_reportadas, e.ultima_sincronizacion,
-            h.id AS h_id, h.nombre AS h_nombre, h.hora_entrada, h.hora_salida, h.dias, h.tolerancia_min, h.comida_min,
+            h.id AS h_id, h.nombre AS h_nombre, h.hora_entrada, h.hora_salida, h.dias, h.tolerancia_min, h.comida_min, h.semana,
             COALESCE(s.zona_horaria, ?) AS tz
        FROM empleados e
        LEFT JOIN horarios h ON h.id = e.horario_id AND h.activo = 1
@@ -95,7 +95,7 @@ $offsetHoy = (int) array_search($hoy, $dias, true);
 foreach ($empleados as $e) {
     $h = $e['h_id'] ? horario_publico([
         'id' => $e['h_id'], 'nombre' => $e['h_nombre'], 'hora_entrada' => $e['hora_entrada'], 'hora_salida' => $e['hora_salida'],
-        'dias' => $e['dias'], 'tolerancia_min' => $e['tolerancia_min'], 'comida_min' => $e['comida_min'],
+        'dias' => $e['dias'], 'tolerancia_min' => $e['tolerancia_min'], 'comida_min' => $e['comida_min'], 'semana' => $e['semana'],
     ]) : null;
     $jornadas = calcular_jornadas($porEmpleado[(int) $e['id']] ?? [], $ahoraMs);
 
@@ -116,14 +116,14 @@ foreach ($empleados as $e) {
 
     // Asistencia y puntualidad sobre días programados
     if ($h) {
-        $durMin = (minutos_de($h['hora_salida']) - minutos_de($h['hora_entrada']) + 1440) % 1440 - $h['comida_min'];
         foreach ($dias as $f) {
-            $dow = (int) (new DateTimeImmutable($f, $tz))->format('N');
-            if (!in_array($dow, $h['dias'], true)) {
+            $turno = turno_del_dia($h, (int) (new DateTimeImmutable($f, $tz))->format('N'));
+            if (!$turno) {
                 continue;
             }
+            $durMin = duracion_turno($turno);
             $metaSemana += $durMin * 60000;
-            $inicioProg = (new DateTimeImmutable($f . ' ' . $h['hora_entrada'], new DateTimeZone($e['tz'])))->getTimestamp() * 1000
+            $inicioProg = (new DateTimeImmutable($f . ' ' . $turno['entrada'], new DateTimeZone($e['tz'])))->getTimestamp() * 1000
                 + $h['tolerancia_min'] * 60000;
             if ($inicioProg > $ahoraMs) {
                 continue; // aún no empieza
@@ -156,8 +156,8 @@ foreach ($empleados as $e) {
         $estado = $abierta['estado'] === 'comida' ? 'en_comida' : 'en_jornada';
     } elseif ($tieneHoy) {
         $estado = 'termino';
-    } elseif ($h && in_array($diaSemanaHoy, $h['dias'], true)) {
-        $limite = (new DateTimeImmutable($hoy . ' ' . $h['hora_entrada'], new DateTimeZone($e['tz'])))->getTimestamp() * 1000 + $h['tolerancia_min'] * 60000;
+    } elseif ($h && ($turnoHoy = turno_del_dia($h, $diaSemanaHoy))) {
+        $limite = (new DateTimeImmutable($hoy . ' ' . $turnoHoy['entrada'], new DateTimeZone($e['tz'])))->getTimestamp() * 1000 + $h['tolerancia_min'] * 60000;
         $estado = $ahoraMs > $limite ? 'ausente' : 'por_llegar';
     } else {
         $estado = 'descanso';

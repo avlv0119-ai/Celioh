@@ -1,7 +1,8 @@
 <?php
 /**
  * Horarios fijos (turnos). Si la salida es menor que la entrada, cruza medianoche.
- * GET | POST { nombre, hora_entrada, hora_salida, dias: [1..7], tolerancia_min, comida_min }
+ * GET | POST { nombre, tolerancia_min, semana: { "1": {entrada, salida, comida_min}, … } }
+ *            (o la forma uniforme: hora_entrada, hora_salida, dias: [1..7], comida_min)
  * PUT ?id=N | DELETE ?id=N
  */
 require __DIR__ . '/../lib/bootstrap.php';
@@ -12,25 +13,60 @@ $admin = requerir_admin();
 $org = (int) $admin['organizacion_id'];
 $id = isset($_GET['id']) ? (int) $_GET['id'] : null;
 
+/**
+ * Acepta dos formas:
+ *  - uniforme: { hora_entrada, hora_salida, dias: [1..7], comida_min }
+ *  - por día:  { semana: { "1": {entrada, salida, comida_min}, "6": {...} } }
+ */
 function campos_horario(array $d): array
 {
-    $entrada = hora_hhmm($d['hora_entrada'] ?? null);
-    $salida = hora_hhmm($d['hora_salida'] ?? null);
-    if (!$entrada || !$salida || $entrada === $salida) {
-        fallar('Escribe una hora de entrada y una de salida distintas (HH:MM).', 422, ['campo' => 'hora_entrada']);
+    $nombre = texto($d, 'nombre', 120, true);
+    $tolerancia = (int) (numero($d, 'tolerancia_min', 0, 120) ?? 10);
+    $semana = [];
+    if (isset($d['semana']) && is_array($d['semana'])) {
+        foreach ($d['semana'] as $dow => $t) {
+            $dow = (int) $dow;
+            if ($dow < 1 || $dow > 7 || !is_array($t)) {
+                continue;
+            }
+            $entrada = hora_hhmm($t['entrada'] ?? null);
+            $salida = hora_hhmm($t['salida'] ?? null);
+            if (!$entrada || !$salida || $entrada === $salida) {
+                fallar('Revisa las horas del ' . ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][$dow] . ': entrada y salida deben ser distintas (HH:MM).', 422, ['campo' => 'semana']);
+            }
+            $comida = (int) ($t['comida_min'] ?? 0);
+            if ($comida < 0 || $comida > 240) {
+                fallar('La comida debe ser de 0 a 240 minutos.', 422, ['campo' => 'semana']);
+            }
+            $semana[$dow] = ['entrada' => $entrada, 'salida' => $salida, 'comida_min' => $comida];
+        }
+    } else {
+        $entrada = hora_hhmm($d['hora_entrada'] ?? null);
+        $salida = hora_hhmm($d['hora_salida'] ?? null);
+        if (!$entrada || !$salida || $entrada === $salida) {
+            fallar('Escribe una hora de entrada y una de salida distintas (HH:MM).', 422, ['campo' => 'hora_entrada']);
+        }
+        $comida = (int) (numero($d, 'comida_min', 0, 240) ?? 60);
+        foreach ((array) ($d['dias'] ?? []) as $dow) {
+            $dow = (int) $dow;
+            if ($dow >= 1 && $dow <= 7) {
+                $semana[$dow] = ['entrada' => $entrada, 'salida' => $salida, 'comida_min' => $comida];
+            }
+        }
     }
-    $dias = array_values(array_unique(array_filter(array_map('intval', (array) ($d['dias'] ?? [])), fn($x) => $x >= 1 && $x <= 7)));
-    sort($dias);
-    if (!$dias) {
+    if (!$semana) {
         fallar('Elige al menos un día laboral.', 422, ['campo' => 'dias']);
     }
+    ksort($semana);
+    $primero = reset($semana);
     return [
-        'nombre' => texto($d, 'nombre', 120, true),
-        'hora_entrada' => $entrada,
-        'hora_salida' => $salida,
-        'dias' => implode(',', $dias),
-        'tolerancia_min' => (int) (numero($d, 'tolerancia_min', 0, 120) ?? 10),
-        'comida_min' => (int) (numero($d, 'comida_min', 0, 240) ?? 60),
+        'nombre' => $nombre,
+        'hora_entrada' => $primero['entrada'],
+        'hora_salida' => $primero['salida'],
+        'dias' => implode(',', array_keys($semana)),
+        'tolerancia_min' => $tolerancia,
+        'comida_min' => $primero['comida_min'],
+        'semana' => json_encode($semana, JSON_FORCE_OBJECT),
     ];
 }
 
@@ -46,8 +82,8 @@ if ($m === 'GET') {
 if ($m === 'POST') {
     $c = campos_horario(cuerpo_json());
     q(
-        'INSERT INTO horarios (organizacion_id, nombre, hora_entrada, hora_salida, dias, tolerancia_min, comida_min) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [$org, $c['nombre'], $c['hora_entrada'], $c['hora_salida'], $c['dias'], $c['tolerancia_min'], $c['comida_min']]
+        'INSERT INTO horarios (organizacion_id, nombre, hora_entrada, hora_salida, dias, tolerancia_min, comida_min, semana) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [$org, $c['nombre'], $c['hora_entrada'], $c['hora_salida'], $c['dias'], $c['tolerancia_min'], $c['comida_min'], $c['semana']]
     );
     $nuevo = fila('SELECT * FROM horarios WHERE id = ?', [db()->lastInsertId()]);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'horario.crear', 'horario', (int) $nuevo['id'], null, null, horario_publico($nuevo));
@@ -65,8 +101,8 @@ if (!$antes) {
 if ($m === 'PUT') {
     $c = campos_horario(cuerpo_json());
     q(
-        'UPDATE horarios SET nombre = ?, hora_entrada = ?, hora_salida = ?, dias = ?, tolerancia_min = ?, comida_min = ? WHERE id = ? AND organizacion_id = ?',
-        [$c['nombre'], $c['hora_entrada'], $c['hora_salida'], $c['dias'], $c['tolerancia_min'], $c['comida_min'], $id, $org]
+        'UPDATE horarios SET nombre = ?, hora_entrada = ?, hora_salida = ?, dias = ?, tolerancia_min = ?, comida_min = ?, semana = ? WHERE id = ? AND organizacion_id = ?',
+        [$c['nombre'], $c['hora_entrada'], $c['hora_salida'], $c['dias'], $c['tolerancia_min'], $c['comida_min'], $c['semana'], $id, $org]
     );
     $despues = fila('SELECT * FROM horarios WHERE id = ?', [$id]);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'horario.editar', 'horario', $id, null, horario_publico($antes), horario_publico($despues));

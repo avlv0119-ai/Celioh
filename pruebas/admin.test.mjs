@@ -149,6 +149,84 @@ test('baja: conserva historial y bloquea el acceso', async () => {
   assert.equal(det.status, 200, 'sus checadas siguen ahí');
 });
 
+test('horarios: horas distintas por día (sábado medio día)', async () => {
+  const semana = { 1: { entrada: '09:00', salida: '18:00', comida_min: 60 }, 2: { entrada: '09:00', salida: '18:00', comida_min: 60 },
+    3: { entrada: '09:00', salida: '18:00', comida_min: 60 }, 4: { entrada: '09:00', salida: '18:00', comida_min: 60 },
+    5: { entrada: '09:00', salida: '18:00', comida_min: 60 }, 6: { entrada: '09:00', salida: '14:00', comida_min: 0 } };
+  const r = await llamar('admin/horarios.php', { metodo: 'POST', token: admin, cuerpo: { nombre: `Con sábado ${sufijo}`, tolerancia_min: 10, semana } });
+  assert.equal(r.status, 201, JSON.stringify(r.datos));
+  assert.deepEqual(r.datos.horario.dias, [1, 2, 3, 4, 5, 6]);
+  assert.equal(r.datos.horario.semana['6'].salida, '14:00');
+  assert.equal(r.datos.horario.por_dia, true);
+  const malo = await llamar('admin/horarios.php', { metodo: 'POST', token: admin, cuerpo: { nombre: 'Malo', semana: { 1: { entrada: '09:00', salida: '09:00' } } } });
+  assert.equal(malo.status, 422);
+});
+
+const FICHA = {
+  unidad: 'Sucursal Norte', puesto: 'Supervisor', salario: '$18,500.50', salario_periodo: 'mensual', fecha_ingreso: '2024-03-15',
+  nss: '1234567890', rfc: 'goma 800101 ab1', curp: 'GOMA800101HNLRRN09', correo: 'Ana.Gomez@Ejemplo.MX',
+  celular: '+52 81 1234 5678', calle: 'Av. Constitución', numero_domicilio: '123-B', colonia: 'Centro', cp: '6600',
+};
+
+test('ficha: guarda y normaliza RFC, CURP, NSS, CP y celular', async () => {
+  const r = await llamar('admin/empleados.php', {
+    metodo: 'POST', token: admin, cuerpo: { numero: `F${sufijo}`, nombre: 'Ana Gómez (PRUEBA)', modalidad: 'home_office', pin: '4321', ...FICHA },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.datos));
+  const lista = await llamar(`admin/empleados.php?q=F${sufijo}`, { token: admin });
+  const e = lista.datos.empleados[0];
+  assert.equal(e.rfc, 'GOMA800101AB1');
+  assert.equal(e.nss, '01234567890', 'recupera el cero que quita Excel');
+  assert.equal(e.cp, '06600');
+  assert.equal(e.celular, '8112345678');
+  assert.equal(e.correo, 'ana.gomez@ejemplo.mx');
+  assert.equal(e.salario, 18500.5);
+  // El perfil del colaborador NO trae datos sensibles
+  const login = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero: `F${sufijo}`, pin: '4321' } });
+  const emp = login.datos.perfil.empleado;
+  assert.equal(emp.puesto, 'Supervisor');
+  assert.equal(emp.unidad, 'Sucursal Norte');
+  assert.equal(emp.salario, undefined);
+  assert.equal(emp.rfc, undefined);
+  assert.equal(emp.nss, undefined);
+});
+
+test('ficha: rechaza formatos inválidos y CURP repetida', async () => {
+  const rfc = await llamar('admin/empleados.php', { metodo: 'POST', token: admin, cuerpo: { numero: `G${sufijo}`, nombre: 'X', modalidad: 'home_office', pin: '1111', rfc: 'ABC123' } });
+  assert.equal(rfc.status, 422);
+  assert.equal(rfc.datos.campo, 'rfc');
+  const cp = await llamar('admin/empleados.php', { metodo: 'POST', token: admin, cuerpo: { numero: `G${sufijo}`, nombre: 'X', modalidad: 'home_office', pin: '1111', cp: '123' } });
+  assert.equal(cp.datos.campo, 'cp');
+  const dup = await llamar('admin/empleados.php', { metodo: 'POST', token: admin, cuerpo: { numero: `G${sufijo}`, nombre: 'X', modalidad: 'home_office', pin: '1111', curp: FICHA.curp } });
+  assert.equal(dup.status, 422);
+  assert.match(dup.datos.error, /ya registrad/);
+});
+
+test('importar Excel: simula, reporta errores por fila y crea con PIN', async () => {
+  const filas = [
+    { numero: `I${sufijo}`, nombre: 'Importado Uno (PRUEBA)', unidad: 'Oficina Centro (DEMO)', puesto: 'Cajero', salario: '450', fecha_ingreso: '2025-01-10', curp: 'LOPA900215MNLPRN05' },
+    { numero: '1001', puesto: 'Coordinadora de RH' },
+    { numero: `J${sufijo}`, nombre: 'Con error', curp: 'MALA' },
+    { numero: `I${sufijo}`, nombre: 'Repetido' },
+  ];
+  const opciones = { modalidad: 'sitio', sede_por_unidad: true, salario_periodo: 'diario' };
+  const sim = await llamar('admin/empleados_importar.php', { metodo: 'POST', token: admin, cuerpo: { simular: true, filas, opciones } });
+  assert.equal(sim.status, 200, JSON.stringify(sim.datos));
+  assert.deepEqual([sim.datos.crear, sim.datos.actualizar, sim.datos.errores], [1, 1, 2]);
+  assert.equal(sim.datos.pines, undefined, 'simular no crea nada');
+  const real = await llamar('admin/empleados_importar.php', { metodo: 'POST', token: admin, cuerpo: { simular: false, filas, opciones } });
+  assert.equal(real.datos.pines.length, 1);
+  const { numero, pin } = real.datos.pines[0];
+  const login = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero, pin } });
+  assert.equal(login.status, 200, 'el PIN generado funciona');
+  assert.equal(login.datos.perfil.sede.nombre, 'Oficina Centro (DEMO)', 'UNIDAD coincidió con la sede');
+  const ana = (await llamar('admin/empleados.php?q=1001', { token: admin })).datos.empleados.find((e) => e.numero_empleado === '1001');
+  assert.equal(ana.puesto, 'Coordinadora de RH');
+  assert.equal(ana.unidad, 'Corporativo', 'las celdas vacías no borran datos');
+  const imp = (await llamar(`admin/empleados.php?q=I${sufijo}`, { token: admin })).datos.empleados[0];
+  assert.equal(imp.salario_periodo, 'diario');
+});
+
 let avisoId;
 
 test('avisos: envío por sede, solo lo reciben los de esa sede', async () => {

@@ -47,8 +47,10 @@ CREATE TABLE sedes (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
--- Horarios (turnos fijos). Si hora_salida < hora_entrada, cruza medianoche.
+-- Horarios (turnos fijos). Si la salida es menor que la entrada, cruza medianoche.
 -- dias: días ISO separados por coma (1 = lunes … 7 = domingo).
+-- semana: horas distintas por día (p. ej. sábado medio día). Si es NULL, todos
+-- los días de "dias" usan hora_entrada / hora_salida / comida_min.
 -- ---------------------------------------------------------------------------
 CREATE TABLE horarios (
   id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -59,6 +61,7 @@ CREATE TABLE horarios (
   dias             VARCHAR(20) CHARACTER SET ascii NOT NULL DEFAULT '1,2,3,4,5',
   tolerancia_min   SMALLINT UNSIGNED NOT NULL DEFAULT 10,
   comida_min       SMALLINT UNSIGNED NOT NULL DEFAULT 60,
+  semana           TEXT NULL,      -- JSON por día: {"1":{"entrada":"09:00","salida":"18:00","comida_min":60}, …}
   activo           TINYINT(1) NOT NULL DEFAULT 1,
   creado_en        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY ix_horarios_org (organizacion_id),
@@ -74,6 +77,21 @@ CREATE TABLE empleados (
   numero_empleado        VARCHAR(20)  NOT NULL,
   nombre                 VARCHAR(120) NOT NULL,
   departamento           VARCHAR(80)  NULL,
+  -- Ficha del colaborador (solo la ve el administrador, salvo puesto, unidad e ingreso)
+  unidad                 VARCHAR(120) NULL,
+  puesto                 VARCHAR(120) NULL,
+  salario                DECIMAL(12,2) NULL,
+  salario_periodo        ENUM('diario','semanal','quincenal','mensual') NULL,
+  fecha_ingreso          DATE NULL,
+  nss                    CHAR(11) CHARACTER SET ascii NULL,
+  rfc                    VARCHAR(13) NULL,
+  curp                   CHAR(18) CHARACTER SET ascii NULL,
+  correo                 VARCHAR(190) NULL,
+  celular                VARCHAR(10) CHARACTER SET ascii NULL,
+  calle                  VARCHAR(150) NULL,
+  numero_domicilio       VARCHAR(20) NULL,
+  colonia                VARCHAR(120) NULL,
+  cp                     CHAR(5) CHARACTER SET ascii NULL,
   pin_hash               VARCHAR(255) NOT NULL,                 -- password_hash()
   modalidad              ENUM('home_office','sitio') NOT NULL DEFAULT 'sitio',
   sede_id                INT UNSIGNED NULL,                     -- obligatoria si modalidad = sitio
@@ -343,15 +361,17 @@ INSERT INTO sedes (id, organizacion_id, nombre, ciudad, latitud, longitud, radio
   (1, 1, 'Oficina Centro (DEMO)', 'Monterrey, NL', 25.6694000, -100.3097000, 150, 'America/Monterrey'),
   (2, 1, 'Planta Apodaca (DEMO)', 'Apodaca, NL',   25.7817000, -100.1883000, 300, 'America/Monterrey');
 
-INSERT INTO horarios (id, organizacion_id, nombre, hora_entrada, hora_salida, dias, tolerancia_min, comida_min) VALUES
-  (1, 1, 'Jornada estándar (L–V)', '09:00:00', '18:00:00', '1,2,3,4,5',   10, 60),
-  (2, 1, 'Turno nocturno (L–S)',   '22:00:00', '06:00:00', '1,2,3,4,5,6', 10, 30);
+INSERT INTO horarios (id, organizacion_id, nombre, hora_entrada, hora_salida, dias, tolerancia_min, comida_min, semana) VALUES
+  (1, 1, 'Jornada estándar (L–V)', '09:00:00', '18:00:00', '1,2,3,4,5',   10, 60, NULL),
+  (2, 1, 'Turno nocturno (L–S)',   '22:00:00', '06:00:00', '1,2,3,4,5,6', 10, 30, NULL),
+  (3, 1, 'Oficina con sábado',     '09:00:00', '18:00:00', '1,2,3,4,5,6', 10, 60,
+   '{"1":{"entrada":"09:00","salida":"18:00","comida_min":60},"2":{"entrada":"09:00","salida":"18:00","comida_min":60},"3":{"entrada":"09:00","salida":"18:00","comida_min":60},"4":{"entrada":"09:00","salida":"18:00","comida_min":60},"5":{"entrada":"09:00","salida":"18:00","comida_min":60},"6":{"entrada":"09:00","salida":"14:00","comida_min":0}}');
 
-INSERT INTO empleados (id, organizacion_id, numero_empleado, nombre, departamento, pin_hash, modalidad, sede_id, horario_id) VALUES
-  (1, 1, '1001', 'Ana López (DEMO)',     'Recursos Humanos', '$2y$10$Qm4AvhxQMYhLIeZRE/rFVOnUwMgs/ObS7pC4xooczAG3IMeGM22gK', 'home_office', 1,    1),
-  (2, 1, '1002', 'Bruno Garza (DEMO)',   'Sistemas',         '$2y$10$j7xHEQ2iVX.T3L3o7BHXT.prKI4ZBZ2MdsTFO3EFpFXMvUa6rbtyG', 'home_office', NULL, 1),
-  (3, 1, '2001', 'Carla Treviño (DEMO)', 'Ventas',           '$2y$10$fVtaRdBOvr8YqDAqjPQDB.z6jTnDT.NfVsMsqv0sQDJc4.ibnVAmG', 'sitio',       1,    1),
-  (4, 1, '2002', 'Diego Salinas (DEMO)', 'Producción',       '$2y$10$25GP30KW1vOt1BnXRDo8lOQb0U1mnrBo3cIyocEAPA/bBdDoj6AAO', 'sitio',       2,    2);
+INSERT INTO empleados (id, organizacion_id, numero_empleado, nombre, departamento, unidad, puesto, fecha_ingreso, pin_hash, modalidad, sede_id, horario_id) VALUES
+  (1, 1, '1001', 'Ana López (DEMO)',     'Recursos Humanos', 'Corporativo', 'Analista de RH',    '2023-02-15', '$2y$10$Qm4AvhxQMYhLIeZRE/rFVOnUwMgs/ObS7pC4xooczAG3IMeGM22gK', 'home_office', 1,    1),
+  (2, 1, '1002', 'Bruno Garza (DEMO)',   'Sistemas',         'Corporativo', 'Desarrollador',     '2022-08-01', '$2y$10$j7xHEQ2iVX.T3L3o7BHXT.prKI4ZBZ2MdsTFO3EFpFXMvUa6rbtyG', 'home_office', NULL, 3),
+  (3, 1, '2001', 'Carla Treviño (DEMO)', 'Ventas',           'Oficina Centro (DEMO)', 'Ejecutiva de ventas', '2024-01-08', '$2y$10$fVtaRdBOvr8YqDAqjPQDB.z6jTnDT.NfVsMsqv0sQDJc4.ibnVAmG', 'sitio', 1, 1),
+  (4, 1, '2002', 'Diego Salinas (DEMO)', 'Producción',       'Planta Apodaca (DEMO)', 'Operador',    '2021-05-20', '$2y$10$25GP30KW1vOt1BnXRDo8lOQb0U1mnrBo3cIyocEAPA/bBdDoj6AAO', 'sitio', 2, 2);
 
 INSERT INTO administradores (id, organizacion_id, correo, nombre, password_hash) VALUES
   (1, 1, 'admin@celioh.demo', 'Administrador (DEMO)', '$2y$10$ns5XisrCWAtiRwxHMBRU4.ImXNpVMSAsMoZ6jF9a7omFcSYzgxwUq');

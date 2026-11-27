@@ -85,9 +85,23 @@ function minutos_de(string $hhmm): int
     return $h * 60 + $m;
 }
 
+/** Turno de un día (1 = lunes … 7 = domingo) o null si no se trabaja. */
+function turno_del_dia(array $horario, int $dow): ?array
+{
+    $sem = (array) $horario['semana'];
+    return $sem[$dow] ?? $sem[(string) $dow] ?? null;
+}
+
+/** Duración programada del turno en minutos (sin comida). */
+function duracion_turno(array $t): int
+{
+    return max(0, ((minutos_de($t['salida']) - minutos_de($t['entrada']) + 1440) % 1440) - (int) $t['comida_min']);
+}
+
 /**
- * Puntualidad de una entrada frente al horario.
- * Devuelve [fecha_programada, minutos_vs_hora_entrada (negativo = antes), es_dia_programado].
+ * Puntualidad de una entrada frente al horario del día que le corresponde.
+ * Busca el turno más cercano (ayer, hoy o mañana) para los turnos que cruzan medianoche.
+ * Devuelve [fecha_programada, minutos_vs_entrada (negativo = antes), es_dia_programado, turno].
  * Es retardo si los minutos superan la tolerancia del horario.
  */
 function evaluar_entrada(int $entradaMs, string $tz, ?array $horario): array
@@ -95,12 +109,20 @@ function evaluar_entrada(int $entradaMs, string $tz, ?array $horario): array
     $local = utc_desde_ms($entradaMs)->setTimezone(new DateTimeZone($tz));
     $fecha = $local->format('Y-m-d');
     if (!$horario) {
-        return [$fecha, null, false];
+        return [$fecha, null, false, null];
     }
-    $diff = ((int) $local->format('H') * 60 + (int) $local->format('i')) - minutos_de($horario['hora_entrada']);
-    if ($diff > 720) { $diff -= 1440; $fecha = $local->modify('+1 day')->format('Y-m-d'); }   // llegó antes de medianoche para el turno de mañana
-    if ($diff <= -720) { $diff += 1440; $fecha = $local->modify('-1 day')->format('Y-m-d'); } // llegó después de medianoche para el turno de ayer
-    $dia = (int) (new DateTimeImmutable($fecha, new DateTimeZone($tz)))->format('N');
-    $programado = in_array($dia, $horario['dias'], true);
-    return [$fecha, $diff, $programado];
+    $min = (int) $local->format('H') * 60 + (int) $local->format('i');
+    $mejor = null;
+    foreach ([0, -1, 1] as $off) {
+        $dia = $local->modify(($off >= 0 ? '+' : '') . $off . ' day');
+        $t = turno_del_dia($horario, (int) $dia->format('N'));
+        if (!$t) {
+            continue;
+        }
+        $diff = $min - minutos_de($t['entrada']) - $off * 1440;
+        if (abs($diff) <= 720 && ($mejor === null || abs($diff) < abs($mejor[1]))) {
+            $mejor = [$dia->format('Y-m-d'), $diff, true, $t];
+        }
+    }
+    return $mejor ?? [$fecha, null, false, null];
 }
