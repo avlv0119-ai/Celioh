@@ -16,6 +16,8 @@
 
 Así la app encuentra la API sola, no hay que configurar CORS ni Face ID, y no dependes de GitHub Pages. Ver la [sección 2](#2-subir-todo-a-hostinger).
 
+**Colaboradores:** ficha completa (unidad, puesto, salario, fecha de ingreso, NSS, RFC, CURP, correo, celular y domicilio), con importación y exportación de Excel. **Horarios** con horas distintas por día (por ejemplo, sábado medio día). Ver la [sección 10](#colaboradores-y-horarios).
+
 **Avisos:** RH puede mandar comunicados a todo el equipo, a una sede, a un departamento o a personas específicas. Llegan a la bandeja de la app aunque el colaborador esté sin señal, pueden pedir confirmación de «Enterado» y el Hub muestra quién los leyó. Ver la [sección 10](#avisos-y-notificaciones).
 
 ```
@@ -90,7 +92,11 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 1. En **hPanel → Bases de datos → Bases de datos MySQL**, crea la base y su usuario. Anota los **cuatro** datos: nombre de la base (`u123456789_celioh`), usuario, contraseña y host (casi siempre `localhost`).
 2. En **phpMyAdmin**, elige la base, ve a **Importar** y sube `api/schema.sql`.
 
-> **¿Ya habías importado `schema.sql` antes de que existieran los avisos?** Importa también `api/migraciones/001_avisos.sql`, que solo agrega las tablas nuevas. Si importas el esquema por primera vez, no hace falta.
+> **¿Ya tenías la base creada con una versión anterior?** Importa en orden las migraciones que te falten de `api/migraciones/`; cada una solo agrega lo nuevo:
+> - `001_avisos.sql`: avisos y notificaciones.
+> - `002_ficha_y_horarios.sql`: ficha del colaborador y horarios por día.
+>
+> Si importas `schema.sql` por primera vez, no hace falta ninguna.
 
 ### 2.2 Subdominio con SSL
 1. En **hPanel → Dominios → Subdominios**, crea el subdominio (por ejemplo `celioh`) con su carpeta (por ejemplo `Celioh`).
@@ -303,7 +309,7 @@ Primero vuelve a cargar la base desde `api/schema.sql`. Después corre:
 ```bash
 CELIOH_API=http://127.0.0.1:8090/api CELIOH_CONFIG=$PWD/api/config.php node --test --test-concurrency=1 "pruebas/*.test.mjs"
 ```
-Son 34 pruebas de la API. Cubren:
+Son 38 pruebas de la API. Cubren:
 - Login y bloqueo de cuentas.
 - Idempotencia por UUID.
 - Geocerca.
@@ -312,6 +318,7 @@ Son 34 pruebas de la API. Cubren:
 - Firmas WebAuthn.
 - Hub, correcciones y auditoría.
 - Avisos: audiencias, lectura y confirmación, retiro y avisos de corrección.
+- Ficha del colaborador (validación y duplicados), importación de Excel y horarios por día.
 - Aislamiento entre empresas.
 
 Pruebas de punta a punta con Playwright (necesitan `npm i -D playwright`):
@@ -323,6 +330,7 @@ node pruebas/hub.e2e.cjs ./capturas
 ```
 - `app.e2e.cjs` revisa checar en línea, sin internet, recargar sin señal, el envío al volver la señal, el rechazo fuera del radio, los avisos (incluida la lectura sin señal) y la pantalla de instalación del iPhone.
 - `hub.e2e.cjs` revisa el login, los KPIs, filtros, el ajuste auditado, el Excel, las altas, el mapa y el envío de avisos.
+- `ficha.e2e.cjs` revisa el editor de horarios, la importación de un Excel real con tus columnas, la ficha y la exportación.
 
 La lista de pruebas manuales en teléfonos reales está en **[PRUEBAS.md](PRUEBAS.md)**.
 
@@ -366,6 +374,39 @@ El motivo queda escrito en la checada y se ve en el Hub.
 ### Correcciones y auditoría
 - La checada original **nunca se modifica**. Ajustar, anular o agregar una checada olvidada crea una corrección versionada, con motivo obligatorio.
 - Todo cambio en el Hub queda en **Auditoría**: quién, qué, cuándo, motivo, antes y después.
+
+### Colaboradores y horarios
+**Ficha del colaborador** (Hub → Colaboradores → Editar). Por secciones:
+- **Datos laborales:** unidad, puesto, departamento, fecha de ingreso, y salario con su periodo (diario, semanal, quincenal o mensual).
+- **Identificación:** NSS (11 dígitos), RFC (13) y CURP (18).
+- **Contacto y domicilio:** correo, celular (10 dígitos), calle, número, colonia y CP (5).
+
+Los formatos se validan y se normalizan:
+- RFC y CURP se guardan en mayúsculas, sin espacios.
+- El NSS y el CP recuperan el cero inicial que quita Excel.
+- Al celular se le quita el +52.
+
+Si una CURP, RFC o NSS ya pertenece a otro colaborador activo, el Hub lo avisa. Salario, NSS, RFC, CURP y domicilio **solo los ve el administrador**; la app del colaborador solo muestra su puesto, unidad y fecha de ingreso.
+
+**Importar desde Excel** (Hub → Colaboradores → Importar Excel):
+1. Sube tu archivo (`.xlsx`, `.xls` o `.csv`). Se reconocen las columnas `UNIDAD`, `N° EMPLEADO`, `NOMBRE`, `PUESTO`, `SALARIO`, `FECHA DE INGRESO`, `NSS`, `RFC`, `CURP`, `CORREO ELECTRONICO`, `CELULAR`, `CALLE`, `NUMERO`, `COLONIA` y `CP`, en cualquier orden y aunque haya títulos arriba. Hay una plantilla descargable.
+2. Elige qué se aplica a los nuevos:
+   - Modalidad.
+   - Sede (o «usar la UNIDAD si se llama igual que una sede»).
+   - Horario.
+   - Si el salario del archivo es diario, semanal, quincenal o mensual.
+3. Revisa la vista previa: nuevos, actualizaciones y errores fila por fila.
+4. Importa:
+   - Si el N° de empleado ya existe, se actualiza su ficha; las celdas vacías no borran datos.
+   - A cada nuevo se le genera un **PIN de 4 dígitos**, que descargas en un Excel para entregarlo. Se muestra una sola vez.
+
+**Exportar** genera un Excel con las mismas columnas, más departamento, modalidad, sede, horario y estado. Se puede volver a importar.
+
+**Horarios** (Hub → Horarios): editor semanal donde cada día laboral tiene su entrada, salida y minutos de comida. Ejemplos:
+- Lunes a viernes de 9 a 18 con 60 min de comida, y sábado de 9 a 14 sin comida.
+- Si la salida es antes que la entrada, el turno termina al día siguiente (nocturno).
+
+La puntualidad, las horas esperadas, el estado de hoy en el Hub y «Mi horario» en la app usan el turno de cada día.
 
 ### Avisos y notificaciones
 - **Hub → Avisos → Nuevo aviso:**

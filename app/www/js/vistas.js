@@ -4,9 +4,9 @@
 import { icono } from './iconos.js';
 import {
   esc, fmtHora, fmtDiaMes, fmtFechaLarga, fmtFechaCorta, fmtDuracion, fmtDuracionLarga, fmtRelativo,
-  fechaLocal, partesHora, minutosLocal, resumenDias, hora12, NOMBRE_DIA, sumarDias, diaSemana,
+  fechaLocal, partesHora, minutosLocal, hora12, NOMBRE_DIA, sumarDias, diaSemana,
 } from './ui.js';
-import { TIPOS, evaluarEntrada, duracionProgramada, calcularJornadas } from './jornada.js';
+import { TIPOS, evaluarEntrada, duracionProgramada, calcularJornadas, turnoDelDia, agruparSemana, etiquetaDias } from './jornada.js';
 import { momentoDelDia } from './clima.js';
 
 export const iniciales = (nombre) => nombre.replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -301,7 +301,7 @@ export function vistaJornada(E) {
   if (j) for (const ev of j.eventos) if (!tiempos[ev.tipo]) tiempos[ev.tipo] = ev.ms;
   const pasos = ['entrada', 'salida_comer', 'regreso_comer', 'salida'];
   const salioSinComer = j && tiempos.salida && !tiempos.salida_comer;
-  const programado = duracionProgramada(h);
+  const programado = duracionProgramada(h, j && h ? evaluarEntrada(j.inicio_ms, tz, h).fecha : fechaLocal(Date.now(), tz));
   const trabajado = j ? j.trabajado_ms : 0;
   const restante = programado != null ? programado - trabajado : null;
   const ent = j && h ? evaluarEntrada(j.inicio_ms, tz, h) : null;
@@ -343,10 +343,8 @@ export function vistaJornada(E) {
       ${h ? `
         <dl class="datos">
           <div><dt>Turno</dt><dd>${esc(h.nombre)}</dd></div>
-          <div><dt>Horario</dt><dd>${esc(hora12(h.hora_entrada))} – ${esc(hora12(h.hora_salida))}${h.cruza_medianoche ? ' (día siguiente)' : ''}</dd></div>
-          <div><dt>Días</dt><dd>${esc(resumenDias(h.dias))}</dd></div>
+          ${agruparSemana(h).map((g) => `<div><dt>${etiquetaDias(g.dias)}</dt><dd>${esc(hora12(g.entrada))} – ${esc(hora12(g.salida))}${g.salida <= g.entrada ? ' (día siguiente)' : ''}<span class="datos__sub">${g.comida_min ? `Comida ${g.comida_min} min` : 'Sin comida'}</span></dd></div>`).join('')}
           <div><dt>Tolerancia</dt><dd>${h.tolerancia_min} min</dd></div>
-          <div><dt>Comida</dt><dd>${h.comida_min} min</dd></div>
         </dl>
         ${proximoTurno(h, tz)}`
         : '<p class="vacio">No tienes un horario asignado. Puedes checar igual; tu administrador lo asignará.</p>'}
@@ -357,9 +355,10 @@ function proximoTurno(h, tz) {
   const hoy = fechaLocal(Date.now(), tz);
   for (let i = 0; i < 8; i++) {
     const f = sumarDias(hoy, i);
-    if (h.dias.includes(diaSemana(f))) {
+    const t = turnoDelDia(h, diaSemana(f));
+    if (t) {
       const etiqueta = i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : NOMBRE_DIA[diaSemana(f)];
-      return `<p class="nota nota--suave">${icono('calendar', { tam: 18 })}<span>Próximo turno: <strong>${etiqueta}</strong>, ${esc(hora12(h.hora_entrada))}</span></p>`;
+      return `<p class="nota nota--suave">${icono('calendar', { tam: 18 })}<span>Próximo turno: <strong>${etiqueta}</strong>, ${esc(hora12(t.entrada))} a ${esc(hora12(t.salida))}</span></p>`;
     }
   }
   return '';
@@ -461,11 +460,14 @@ export function vistaPerfil(E) {
       <h2>Mis datos</h2>
       <dl class="datos">
         <div><dt>Empresa</dt><dd>${esc(perfil.organizacion.nombre)}</dd></div>
+        ${emp.puesto ? `<div><dt>Puesto</dt><dd>${esc(emp.puesto)}</dd></div>` : ''}
+        ${emp.unidad ? `<div><dt>Unidad</dt><dd>${esc(emp.unidad)}</dd></div>` : ''}
         ${emp.departamento ? `<div><dt>Departamento</dt><dd>${esc(emp.departamento)}</dd></div>` : ''}
+        ${emp.fecha_ingreso ? `<div><dt>Fecha de ingreso</dt><dd>${esc(new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${emp.fecha_ingreso}T12:00:00Z`)))}</dd></div>` : ''}
         <div><dt>Modalidad</dt><dd>${emp.modalidad === 'sitio' ? 'En sitio' : 'Home office'}</dd></div>
         <div><dt>Sede</dt><dd>${perfil.sede ? esc(perfil.sede.nombre) : 'Sin sede'}</dd></div>
         ${emp.modalidad === 'sitio' && perfil.sede ? `<div><dt>Zona para checar</dt><dd>${perfil.sede.radio_metros} m alrededor de la sede</dd></div>` : ''}
-        <div><dt>Horario</dt><dd>${h ? `${esc(hora12(h.hora_entrada))} – ${esc(hora12(h.hora_salida))}, ${esc(resumenDias(h.dias).toLowerCase())}` : 'Sin horario'}</dd></div>
+        <div><dt>Horario</dt><dd>${h ? agruparSemana(h).map((g) => `${etiquetaDias(g.dias)} ${esc(hora12(g.entrada))}–${esc(hora12(g.salida))}`).join('<br>') : 'Sin horario'}</dd></div>
       </dl>
     </section>
 

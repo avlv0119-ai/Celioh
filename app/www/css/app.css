@@ -332,6 +332,7 @@ img, svg { display: block; }
 .datos > div:last-child { border-bottom: 0; }
 .datos dt { color: var(--ink-2); font-size: var(--fs-sm); }
 .datos dd { margin: 0; text-align: right; font-weight: 600; }
+.datos__sub { display: block; font-weight: 500; font-size: var(--fs-xs); color: var(--ink-3); }
 
 /* -------------------------------------------------------------- Historial */
 .chips { display: flex; gap: var(--s-2); overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }

@@ -112,6 +112,15 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] **Retirar.** **Esperado:** desaparece de los teléfonos al sincronizar.
 - [ ] Corrige una checada de Carla en Asistencia. **Esperado:** le llega el aviso «RH ajustó una de tus checadas» con el motivo.
 
+### Colaboradores y horarios
+- [ ] **Hub → Horarios → Nuevo horario:** lunes a viernes 9–18 con 60 min de comida y sábado 9–14 sin comida. **Esperado:** el resumen en vivo dice «Lun–Vie … · Sáb …» y las horas por semana.
+- [ ] Asígnalo a un colaborador. En su app, **Mi jornada → Mi horario**. **Esperado:** muestra los dos turnos. Un sábado a las 9:05, la puntualidad dice «A tiempo».
+- [ ] **Hub → Colaboradores → Editar:** escribe un RFC o una CURP mal formados. **Esperado:** el Hub marca el campo y no guarda.
+- [ ] **Importar Excel:** sube tu archivo de personal real. **Esperado:** la vista previa muestra nuevos, actualizaciones y errores por fila.
+- [ ] Importa. **Esperado:** descargas el Excel de PIN iniciales y un colaborador nuevo entra con su número y ese PIN.
+- [ ] **Exportar Excel.** **Esperado:** sale con tus columnas y se puede volver a importar sin errores.
+- [ ] En la app, **Perfil**. **Esperado:** se ven el puesto, la unidad y la fecha de ingreso, **pero no** el salario, NSS, RFC ni CURP.
+
 ### Accesibilidad
 - [ ] Navega el Hub solo con el teclado (Tab, Enter, Escape). **Esperado:** el foco siempre es visible y Escape cierra los diálogos, incluso con el foco en el mapa.
 - [ ] Activa **Reducir movimiento** en el teléfono. **Esperado:** las flechas animadas y las transiciones se detienen.
@@ -123,7 +132,8 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 
 | Prueba | Resultado |
 |---|---|
-| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (34 casos) | ✅ 34/34 |
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (38 casos) | ✅ 38/38 |
+| `pruebas/ficha.e2e.cjs`: horario por día, importación de un Excel con tus columnas (título arriba, fechas de Excel, ceros perdidos, +52, errores), PIN, ficha, exportación | ✅ |
 | Cifrado Web Push (aes128gcm) y firma VAPID, descifrado con Node | ✅ |
 | Push en lote en paralelo (curl_multi) a un receptor de prueba, descifrado con Node | ✅ |
 | Runner de Android simulado en Node contra la API: envía la cola y notifica avisos nuevos sin repetirlos | ✅ |
