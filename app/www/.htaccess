@@ -14,9 +14,11 @@ AddType application/manifest+json .webmanifest
 AddType application/javascript .js .mjs
 AddType font/woff2 .woff2
 
-# Que los teléfonos siempre revisen si hay una versión nueva de la app
+# Que navegadores y teléfonos siempre revisen si hay una versión nueva (app y Hub).
+# "no-cache" no descarga todo cada vez: el navegador pregunta y, si no cambió,
+# el servidor responde 304 sin reenviar el archivo. Fuentes e imágenes sí se guardan.
 <IfModule mod_headers.c>
-  <FilesMatch "^(sw\.js|config\.js|index\.html|manifest\.webmanifest)$">
+  <FilesMatch "\.(html|js|mjs|css|webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
