@@ -1,6 +1,6 @@
-// Hub › Configuración: corte de nómina, políticas, horarios y notificaciones.
+// Hub › Configuración: corte de nómina, políticas, empresa y notificaciones.
 
-import { api, esc, icono, dialogo, confirmar, aviso, mostrarErrorForm, cargando, errorEstado, fmtFechaLarga, fmtHora, DIAS, DIAS_CORTOS } from './comun.js';
+import { api, esc, icono, aviso, mostrarErrorForm, cargando, errorEstado, fmtFechaLarga, fmtHora, DIAS } from './comun.js';
 import { catalogos, recargarCatalogos, actualizarCorte } from './hub.js';
 
 export async function montar(cont) {
@@ -77,19 +77,10 @@ export async function montar(cont) {
           </form>
         </section>
 
-        <section class="tarjeta tarjeta--ancha">
-          <div class="tarjeta__cab"><h2>${icono('clock', { tam: 22 })} Horarios</h2>
-            <button type="button" class="btn btn--secundario" data-horario-nuevo>${icono('circle-plus', { tam: 18 })}Nuevo horario</button></div>
-          ${catalogos.horarios.length ? `<div class="tabla-scroll"><table class="tabla">
-            <thead><tr><th scope="col">Nombre</th><th scope="col">Horario</th><th scope="col">Días</th><th scope="col" class="num">Tolerancia</th><th scope="col" class="num">Comida</th><th scope="col" class="num">Colaboradores</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
-            <tbody>${catalogos.horarios.map((h) => `<tr>
-              <td><strong>${esc(h.nombre)}</strong></td>
-              <td class="num">${h.hora_entrada}–${h.hora_salida}${h.cruza_medianoche ? ' <span class="badge badge--pend">' + icono('moon') + 'Nocturno</span>' : ''}</td>
-              <td>${h.dias.map((d) => DIAS_CORTOS[d]).join(' ')}</td>
-              <td class="num">${h.tolerancia_min} min</td><td class="num">${h.comida_min} min</td><td class="num">${h.colaboradores}</td>
-              <td class="acciones-fila"><button type="button" class="btn-icono" data-horario="${h.id}" aria-label="Editar ${esc(h.nombre)}">${icono('pencil', { tam: 18 })}</button>
-                <button type="button" class="btn-icono" data-horario-quitar="${h.id}" aria-label="Quitar ${esc(h.nombre)}">${icono('trash', { tam: 18 })}</button></td>
-            </tr>`).join('')}</tbody></table></div>` : '<p class="texto-sec">Sin horarios. Crea uno para medir puntualidad y horas esperadas.</p>'}
+        <section class="tarjeta">
+          <div class="tarjeta__cab"><h2>${icono('calendar-clock', { tam: 22 })} Horarios</h2></div>
+          <p class="texto">Los horarios ahora tienen su propia sección, con horas distintas por día (por ejemplo, sábado medio día).</p>
+          <div class="form__acciones"><a class="btn btn--secundario" href="#/horarios">${icono('arrow-right', { tam: 18 })}Ir a Horarios</a></div>
         </section>
       </div>`;
   }
@@ -101,42 +92,6 @@ export async function montar(cont) {
       aviso('Configuración guardada.');
       pintar(c);
     } catch (e) { mostrarErrorForm(form, e); }
-  }
-
-  function formHorario(h) {
-    const { el, cerrar } = dialogo(`
-      <form class="form" novalidate>
-        <label class="campo"><span class="campo__etiqueta">Nombre</span><input class="campo__input" name="nombre" required maxlength="120" value="${esc(h ? h.nombre : '')}" placeholder="Jornada estándar"></label>
-        <div class="form__fila">
-          <label class="campo"><span class="campo__etiqueta">Entrada</span><input class="campo__input" type="time" name="hora_entrada" required value="${h ? h.hora_entrada : '09:00'}"></label>
-          <label class="campo"><span class="campo__etiqueta">Salida</span><input class="campo__input" type="time" name="hora_salida" required value="${h ? h.hora_salida : '18:00'}"></label>
-        </div>
-        <p class="texto-sec">Si la salida es antes que la entrada, es un turno nocturno que termina al día siguiente.</p>
-        <fieldset class="campo"><legend class="campo__etiqueta">Días laborales</legend>
-          <div class="dias">${DIAS.slice(1).map((d, i) => `<label class="dia-check"><input type="checkbox" name="dias" value="${i + 1}" ${(h ? h.dias : [1, 2, 3, 4, 5]).includes(i + 1) ? 'checked' : ''}><span title="${d}">${DIAS_CORTOS[i + 1]}</span></label>`).join('')}</div></fieldset>
-        <div class="form__fila">
-          <label class="campo"><span class="campo__etiqueta">Tolerancia de entrada (min)</span><input class="campo__input" type="number" name="tolerancia_min" min="0" max="120" value="${h ? h.tolerancia_min : 10}"></label>
-          <label class="campo"><span class="campo__etiqueta">Comida (min)</span><input class="campo__input" type="number" name="comida_min" min="0" max="240" value="${h ? h.comida_min : 60}"></label>
-        </div>
-        <p class="form__error" role="alert"></p>
-        <div class="form__acciones"><button type="button" class="btn btn--terciario" data-cerrar>Cancelar</button><button type="submit" class="btn btn--primario">Guardar horario</button></div>
-      </form>`, { titulo: h ? `Editar ${h.nombre}` : 'Nuevo horario', ancho: 'md' });
-    const form = el.querySelector('form');
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const datos = {
-        nombre: form.nombre.value.trim(), hora_entrada: form.hora_entrada.value, hora_salida: form.hora_salida.value,
-        dias: [...form.querySelectorAll('[name=dias]:checked')].map((x) => Number(x.value)),
-        tolerancia_min: Number(form.tolerancia_min.value), comida_min: Number(form.comida_min.value),
-      };
-      try {
-        await api(h ? `admin/horarios.php?id=${h.id}` : 'admin/horarios.php', { metodo: h ? 'PUT' : 'POST', cuerpo: datos });
-        aviso('Horario guardado.');
-        cerrar();
-        await recargarCatalogos();
-        cargar();
-      } catch (ex) { mostrarErrorForm(form, ex); }
-    });
   }
 
   cuerpo.addEventListener('submit', async (e) => {
@@ -157,14 +112,6 @@ export async function montar(cont) {
   cuerpo.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if ('horarioNuevo' in b.dataset) formHorario(null);
-    if (b.dataset.horario) formHorario(catalogos.horarios.find((h) => h.id === Number(b.dataset.horario)));
-    if (b.dataset.horarioQuitar) {
-      const h = catalogos.horarios.find((x) => x.id === Number(b.dataset.horarioQuitar));
-      const r = await confirmar({ titulo: `Quitar ${h.nombre}`, texto: `${h.colaboradores} colaborador(es) quedarán sin horario.`, boton: 'Quitar', peligro: true });
-      if (!r.ok) return;
-      try { await api(`admin/horarios.php?id=${h.id}`, { metodo: 'DELETE' }); await recargarCatalogos(); cargar(); } catch (ex) { aviso(ex.message, 'error'); }
-    }
     if ('reintentar' in b.dataset) cargar();
   });
 

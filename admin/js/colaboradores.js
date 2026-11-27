@@ -1,20 +1,58 @@
-// Hub › Colaboradores: alta, edición, baja y acciones de soporte.
+// Hub › Colaboradores: ficha completa, alta/edición/baja, importar y exportar Excel.
 
-import { api, esc, icono, iniciales, fmtRelativo, dialogo, confirmar, aviso, mostrarErrorForm, cargando, vacio, errorEstado, DIAS_CORTOS } from './comun.js';
+import {
+  api, esc, icono, iniciales, fmtRelativo, fmtNum, dialogo, confirmar, aviso, mostrarErrorForm,
+  cargando, vacio, errorEstado, cargarScript, fechaLocal, ZONA, sesion,
+} from './comun.js';
 import { catalogos, recargarCatalogos, ir } from './hub.js';
+import { resumenHorario } from './horarios.js';
+
+// Columnas del Excel en el orden de tu archivo de personal
+const COLUMNAS = [
+  ['UNIDAD', 'unidad'], ['N° EMPLEADO', 'numero'], ['NOMBRE', 'nombre'], ['PUESTO', 'puesto'], ['SALARIO', 'salario'],
+  ['FECHA DE INGRESO', 'fecha_ingreso'], ['NSS', 'nss'], ['RFC', 'rfc'], ['CURP', 'curp'], ['CORREO ELECTRONICO', 'correo'],
+  ['CELULAR', 'celular'], ['CALLE', 'calle'], ['NUMERO', 'numero_domicilio'], ['COLONIA', 'colonia'], ['CP', 'cp'],
+];
+const EXTRA_EXPORT = [['DEPARTAMENTO', 'departamento'], ['PERIODO SALARIO', 'salario_periodo']];
+
+// Encabezados que reconocemos al importar (sin acentos, mayúsculas)
+const ENCABEZADOS = {
+  UNIDAD: 'unidad', SUCURSAL: 'unidad',
+  'N EMPLEADO': 'numero', 'NO EMPLEADO': 'numero', 'NUM EMPLEADO': 'numero', 'NUMERO DE EMPLEADO': 'numero', 'NUMERO EMPLEADO': 'numero',
+  'N DE EMPLEADO': 'numero', 'NO DE EMPLEADO': 'numero', 'NUM DE EMPLEADO': 'numero', 'NOMINA': 'numero', 'CLAVE': 'numero',
+  NOMBRE: 'nombre', 'NOMBRE COMPLETO': 'nombre', PUESTO: 'puesto', DEPARTAMENTO: 'departamento', AREA: 'departamento',
+  SALARIO: 'salario', SUELDO: 'salario', 'SALARIO DIARIO': 'salario', 'SALARIO MENSUAL': 'salario', 'SUELDO MENSUAL': 'salario',
+  'PERIODO SALARIO': 'salario_periodo',
+  'FECHA DE INGRESO': 'fecha_ingreso', 'FECHA INGRESO': 'fecha_ingreso', 'INGRESO': 'fecha_ingreso', 'FECHA DE ALTA': 'fecha_ingreso',
+  NSS: 'nss', IMSS: 'nss', 'NUMERO DE SEGURO SOCIAL': 'nss', 'NO IMSS': 'nss', RFC: 'rfc', CURP: 'curp',
+  'CORREO ELECTRONICO': 'correo', CORREO: 'correo', EMAIL: 'correo', 'E MAIL': 'correo',
+  CELULAR: 'celular', TELEFONO: 'celular', 'TELEFONO CELULAR': 'celular', TEL: 'celular',
+  CALLE: 'calle', DOMICILIO: 'calle', NUMERO: 'numero_domicilio', NUM: 'numero_domicilio', NO: 'numero_domicilio',
+  'NUMERO EXTERIOR': 'numero_domicilio', 'NO EXT': 'numero_domicilio', 'NUM EXT': 'numero_domicilio',
+  COLONIA: 'colonia', CP: 'cp', 'C P': 'cp', 'CODIGO POSTAL': 'cp',
+};
+const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+  .replace(/[°º#.\-_/]/g, ' ').replace(/\s+/g, ' ').trim();
+
+const PERIODOS = { mensual: 'Mensual', quincenal: 'Quincenal', semanal: 'Semanal', diario: 'Diario' };
 
 export async function montar(cont, params) {
-  const f = { q: params.q || '', bajas: params.bajas === '1' };
+  const f = { q: params.q || '', bajas: params.bajas === '1', horario: params.horario || '' };
   cont.innerHTML = `
     <div class="pagina-cab">
-      <div><h1>Colaboradores</h1><p>Modalidad, sede con geocerca, horario y PIN de cada persona.</p></div>
+      <div><h1>Colaboradores</h1><p>Ficha completa, modalidad, sede con geocerca, horario y PIN de cada persona.</p></div>
       <div class="filtros-linea">
+        <button type="button" class="btn btn--terciario" data-importar>${icono('file-spreadsheet', { tam: 20 })}<span>Importar Excel</span></button>
+        <button type="button" class="btn btn--terciario" data-exportar>${icono('download', { tam: 20 })}<span>Exportar Excel</span></button>
         <button type="button" class="btn btn--primario" data-nuevo>${icono('user-plus', { tam: 20 })}<span>Nuevo colaborador</span></button>
       </div>
     </div>
     <div class="filtros tarjeta filtros--simple">
       <label class="campo campo--buscar"><span class="campo__etiqueta">Buscar</span>
-        <span class="campo__con-ico">${icono('search', { tam: 18 })}<input class="campo__input" type="search" name="q" value="${esc(f.q)}" placeholder="Nombre, número o departamento"></span></label>
+        <span class="campo__con-ico">${icono('search', { tam: 18 })}<input class="campo__input" type="search" name="q" value="${esc(f.q)}" placeholder="Nombre, número, puesto, unidad, RFC, CURP o NSS"></span></label>
+      <label class="campo"><span class="campo__etiqueta">Horario</span>
+        <select class="campo__input" name="horario"><option value="">Todos</option><option value="sin" ${f.horario === 'sin' ? 'selected' : ''}>Sin horario</option>
+          ${catalogos.horarios.map((h) => `<option value="${h.id}" ${String(h.id) === f.horario ? 'selected' : ''}>${esc(h.nombre)}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" name="bajas" ${f.bajas ? 'checked' : ''}><span>Mostrar dados de baja</span></label>
     </div>
     <section class="tarjeta tarjeta--tabla" data-tabla>${cargando()}</section>`;
@@ -22,33 +60,36 @@ export async function montar(cont, params) {
   const tabla = cont.querySelector('[data-tabla]');
   let lista = [];
 
+  const filtrados = () => lista.filter((e) => !f.horario || (f.horario === 'sin' ? !e.horario_id : String(e.horario_id) === f.horario));
+
   async function cargar() {
-    history.replaceState(null, '', `#/colaboradores?${new URLSearchParams({ ...(f.q ? { q: f.q } : {}), ...(f.bajas ? { bajas: 1 } : {}) })}`);
+    const q = { ...(f.q ? { q: f.q } : {}), ...(f.bajas ? { bajas: 1 } : {}) };
+    history.replaceState(null, '', `#/colaboradores?${new URLSearchParams({ ...q, ...(f.horario ? { horario: f.horario } : {}) })}`);
     try {
-      const r = await api(`admin/empleados.php?${new URLSearchParams({ ...(f.q ? { q: f.q } : {}), ...(f.bajas ? { bajas: 1 } : {}) })}`);
-      lista = r.empleados;
+      lista = (await api(`admin/empleados.php?${new URLSearchParams(q)}`)).empleados;
       pintar();
     } catch (e) { tabla.innerHTML = errorEstado(e.message); }
   }
 
   function pintar() {
-    if (!lista.length) {
-      tabla.innerHTML = vacio(f.q ? 'Nadie coincide con la búsqueda.' : 'Aún no hay colaboradores. Agrega el primero.', 'users');
+    const ls = filtrados();
+    if (!ls.length) {
+      tabla.innerHTML = vacio(f.q || f.horario ? 'Nadie coincide con la búsqueda.' : 'Aún no hay colaboradores. Agrega el primero o importa tu Excel.', 'users');
       return;
     }
     tabla.innerHTML = `
       <div class="tabla-scroll"><table class="tabla">
         <caption class="sr-only">Colaboradores</caption>
-        <thead><tr><th scope="col">Colaborador</th><th scope="col">Modalidad</th><th scope="col">Sede</th><th scope="col">Horario</th>
+        <thead><tr><th scope="col">Colaborador</th><th scope="col">Unidad / sede</th><th scope="col">Modalidad</th><th scope="col">Horario</th>
           <th scope="col">Sincronización</th><th scope="col">Seguridad</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
-        <tbody>${lista.map((e) => `
+        <tbody>${ls.map((e) => `
           <tr class="${e.activo ? '' : 'fila--anulada'}">
             <td><div class="persona"><span class="avatar avatar--chico">${esc(iniciales(e.nombre))}</span>
-              <span><strong>${esc(e.nombre)}</strong><span class="sub">No. ${esc(e.numero_empleado)}${e.departamento ? ` · ${esc(e.departamento)}` : ''}</span></span></div></td>
+              <span><strong>${esc(e.nombre)}</strong><span class="sub">No. ${esc(e.numero_empleado)}${e.puesto ? ` · ${esc(e.puesto)}` : ''}</span></span></div></td>
+            <td>${e.unidad ? esc(e.unidad) : '<span class="sub">—</span>'}${e.sede_nombre && e.sede_nombre !== e.unidad ? `<span class="sub">${icono('map-pin', { tam: 12 })} ${esc(e.sede_nombre)}</span>` : ''}</td>
             <td>${e.modalidad === 'sitio'
               ? `<span class="badge badge--ok">${icono('edificio')}En sitio</span>`
               : `<span class="badge badge--pend">${icono('laptop')}Home office</span>`}</td>
-            <td>${e.sede_nombre ? esc(e.sede_nombre) : '<span class="sub">—</span>'}</td>
             <td>${e.horario_nombre ? esc(e.horario_nombre) : '<span class="sub">Sin horario</span>'}</td>
             <td>${esc(fmtRelativo(e.ultima_sincronizacion_ms))}${e.pendientes_reportadas ? `<span class="sub sub--err">${e.pendientes_reportadas} sin guardar</span>` : ''}</td>
             <td><div class="badges">
@@ -61,74 +102,122 @@ export async function montar(cont, params) {
               <button type="button" class="btn-icono" data-editar="${e.id}" aria-label="Editar a ${esc(e.nombre)}">${icono('pencil', { tam: 18 })}</button>
               <button type="button" class="btn-icono" data-mas="${e.id}" aria-label="Más acciones para ${esc(e.nombre)}">${icono('ellipsis', { tam: 18 })}</button>
             </td>
-          </tr>`).join('')}</tbody></table></div>`;
+          </tr>`).join('')}</tbody></table></div>
+      <p class="tabla-pie">${fmtNum(ls.length)} ${ls.length === 1 ? 'colaborador' : 'colaboradores'}</p>`;
   }
 
+  // ---------------------------------------------------------------- formulario
   function formulario(emp) {
     const esNuevo = !emp;
+    const val = (k) => {
+      const clave = k === 'numero' ? 'numero_empleado' : k;
+      return esc(emp && emp[clave] != null ? emp[clave] : '');
+    };
     const opSede = catalogos.sedes.map((s) => `<option value="${s.id}" ${emp && emp.sede_id === s.id ? 'selected' : ''}>${esc(s.nombre)} · ${s.radio_metros} m</option>`).join('');
-    const opHor = catalogos.horarios.map((h) => `<option value="${h.id}" ${emp && emp.horario_id === h.id ? 'selected' : ''}>${esc(h.nombre)} · ${h.hora_entrada}–${h.hora_salida} · ${h.dias.map((d) => DIAS_CORTOS[d]).join('')}</option>`).join('');
+    const opHor = catalogos.horarios.map((h) => `<option value="${h.id}" ${emp && emp.horario_id === h.id ? 'selected' : ''}>${esc(h.nombre)} · ${esc(resumenHorario(h))}</option>`).join('');
+    const campo = (nombre, etiqueta, extra = '', ancho = '') => `
+      <label class="campo ${ancho}"><span class="campo__etiqueta">${etiqueta}</span><input class="campo__input" name="${nombre}" value="${val(nombre)}" ${extra}></label>`;
     const { el, cerrar } = dialogo(`
-      <form class="form" novalidate>
-        <div class="form__fila">
-          <label class="campo"><span class="campo__etiqueta">Número de empleado</span>
-            <input class="campo__input" name="numero" required maxlength="20" value="${esc(emp ? emp.numero_empleado : '')}" autocomplete="off"></label>
-          <label class="campo campo--ancho"><span class="campo__etiqueta">Nombre completo</span>
-            <input class="campo__input" name="nombre" required maxlength="120" value="${esc(emp ? emp.nombre : '')}" autocomplete="off"></label>
-        </div>
-        <label class="campo"><span class="campo__etiqueta">Departamento <span class="opcional">(opcional)</span></span>
-          <input class="campo__input" name="departamento" maxlength="80" value="${esc(emp ? emp.departamento || '' : '')}"></label>
-        <fieldset class="campo">
-          <legend class="campo__etiqueta">Modalidad</legend>
-          <div class="opciones">
-            <label class="opcion"><input type="radio" name="modalidad" value="sitio" ${!emp || emp.modalidad === 'sitio' ? 'checked' : ''}>
-              <span>${icono('edificio', { tam: 20 })}<strong>En sitio</strong><small>Solo puede checar dentro del radio de su sede.</small></span></label>
-            <label class="opcion"><input type="radio" name="modalidad" value="home_office" ${emp && emp.modalidad === 'home_office' ? 'checked' : ''}>
-              <span>${icono('laptop', { tam: 20 })}<strong>Home office</strong><small>Checa desde cualquier lugar; igual se guarda su ubicación.</small></span></label>
+      <form class="form ficha" novalidate>
+        <fieldset class="ficha__seccion">
+          <legend>${icono('user', { tam: 18 })} Datos laborales</legend>
+          <div class="ficha__rejilla">
+            ${campo('numero', 'N° de empleado', 'required maxlength="20" autocomplete="off"')}
+            ${campo('nombre', 'Nombre completo', 'required maxlength="120" autocomplete="off"', 'ficha__doble')}
+            ${campo('unidad', 'Unidad', 'maxlength="120"')}
+            ${campo('puesto', 'Puesto', 'maxlength="120"')}
+            ${campo('departamento', 'Departamento', 'maxlength="80"')}
+            ${campo('fecha_ingreso', 'Fecha de ingreso', 'type="date"')}
+            ${campo('salario', 'Salario (MXN)', 'type="number" min="0" step="0.01" inputmode="decimal"')}
+            <label class="campo"><span class="campo__etiqueta">Periodo del salario</span>
+              <select class="campo__input" name="salario_periodo">${Object.entries(PERIODOS).map(([k, t]) => `<option value="${k}" ${(emp && emp.salario_periodo === k) || (!emp?.salario_periodo && k === 'mensual') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           </div>
         </fieldset>
-        <div class="form__fila">
-          <label class="campo"><span class="campo__etiqueta">Sede <span class="opcional" data-sede-opcional>(opcional en home office)</span></span>
-            <select class="campo__input" name="sede_id"><option value="">Sin sede</option>${opSede}</select>
-            <button type="button" class="enlace" data-ir-sedes>${icono('circle-plus', { tam: 16 })}Crear una sede en el mapa</button></label>
-          <label class="campo"><span class="campo__etiqueta">Horario</span>
-            <select class="campo__input" name="horario_id"><option value="">Sin horario</option>${opHor}</select></label>
-        </div>
-        <label class="campo"><span class="campo__etiqueta">${esNuevo ? 'PIN (4 a 6 dígitos)' : 'Nuevo PIN <span class="opcional">(déjalo vacío para conservarlo)</span>'}</span>
-          <input class="campo__input campo__input--pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" ${esNuevo ? 'required' : ''}></label>
-        ${esNuevo ? '' : `<label class="campo"><span class="campo__etiqueta">Motivo del cambio <span class="opcional">(queda en la auditoría)</span></span>
-          <input class="campo__input" name="motivo" maxlength="500"></label>`}
+
+        <fieldset class="ficha__seccion">
+          <legend>${icono('map-pin', { tam: 18 })} Dónde y cuándo checa</legend>
+          <div class="opciones">
+            <label class="opcion"><input type="radio" name="modalidad" value="sitio" ${!emp || emp.modalidad === 'sitio' ? 'checked' : ''}>
+              <span>${icono('edificio', { tam: 20 })}<strong>En sitio</strong><small>Solo dentro del radio de su sede.</small></span></label>
+            <label class="opcion"><input type="radio" name="modalidad" value="home_office" ${emp && emp.modalidad === 'home_office' ? 'checked' : ''}>
+              <span>${icono('laptop', { tam: 20 })}<strong>Home office</strong><small>Desde cualquier lugar; igual se guarda su ubicación.</small></span></label>
+          </div>
+          <div class="ficha__rejilla ficha__rejilla--2">
+            <label class="campo"><span class="campo__etiqueta">Sede <span class="opcional" data-sede-opcional></span></span>
+              <select class="campo__input" name="sede_id"><option value="">Sin sede</option>${opSede}</select>
+              <button type="button" class="enlace" data-ir-sedes>${icono('circle-plus', { tam: 16 })}Crear una sede en el mapa</button></label>
+            <label class="campo"><span class="campo__etiqueta">Horario</span>
+              <select class="campo__input" name="horario_id"><option value="">Sin horario</option>${opHor}</select>
+              <button type="button" class="enlace" data-ir-horarios>${icono('circle-plus', { tam: 16 })}Crear un horario</button></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="ficha__seccion">
+          <legend>${icono('shield-check', { tam: 18 })} Identificación <span class="opcional">· solo la ve RH</span></legend>
+          <div class="ficha__rejilla">
+            ${campo('nss', 'NSS (11 dígitos)', 'inputmode="numeric" maxlength="14" autocomplete="off"')}
+            ${campo('rfc', 'RFC (13)', 'maxlength="15" autocomplete="off"')}
+            ${campo('curp', 'CURP (18)', 'maxlength="20" autocomplete="off"', 'ficha__doble')}
+          </div>
+        </fieldset>
+
+        <fieldset class="ficha__seccion">
+          <legend>${icono('send', { tam: 18 })} Contacto y domicilio</legend>
+          <div class="ficha__rejilla">
+            ${campo('correo', 'Correo electrónico', 'type="email" maxlength="190" autocomplete="off"', 'ficha__doble')}
+            ${campo('celular', 'Celular (10 dígitos)', 'type="tel" inputmode="tel" maxlength="16"')}
+            ${campo('calle', 'Calle', 'maxlength="150"', 'ficha__doble')}
+            ${campo('numero_domicilio', 'Número', 'maxlength="20"')}
+            ${campo('colonia', 'Colonia', 'maxlength="120"', 'ficha__doble')}
+            ${campo('cp', 'CP', 'inputmode="numeric" maxlength="5"')}
+          </div>
+        </fieldset>
+
+        <fieldset class="ficha__seccion">
+          <legend>${icono('key-round', { tam: 18 })} Acceso a la app</legend>
+          <div class="ficha__rejilla ficha__rejilla--2">
+            <label class="campo"><span class="campo__etiqueta">${esNuevo ? 'PIN (4 a 6 dígitos)' : 'Nuevo PIN <span class="opcional">(vacío = conservar)</span>'}</span>
+              <input class="campo__input campo__input--pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" ${esNuevo ? 'required' : ''}></label>
+            ${esNuevo ? '' : `<label class="campo"><span class="campo__etiqueta">Motivo del cambio <span class="opcional">(auditoría)</span></span>
+              <input class="campo__input" name="motivo" maxlength="500"></label>`}
+          </div>
+        </fieldset>
         <p class="form__error" role="alert"></p>
         <div class="form__acciones">
           <button type="button" class="btn btn--terciario" data-cerrar>Cancelar</button>
           <button type="submit" class="btn btn--primario">${esNuevo ? 'Dar de alta' : 'Guardar cambios'}</button>
         </div>
-      </form>`, { titulo: esNuevo ? 'Nuevo colaborador' : `Editar a ${emp.nombre}`, ancho: 'md' });
+      </form>`, { titulo: esNuevo ? 'Nuevo colaborador' : `Ficha de ${emp.nombre}`, ancho: 'lg' });
     const form = el.querySelector('form');
     const marcarSede = () => {
       const sitio = form.modalidad.value === 'sitio';
-      form.sede_id.required = sitio;
       el.querySelector('[data-sede-opcional]').textContent = sitio ? '(obligatoria: define la geocerca)' : '(opcional en home office)';
     };
     form.addEventListener('change', marcarSede);
     marcarSede();
     el.querySelector('[data-ir-sedes]').addEventListener('click', () => { cerrar(); ir('sedes', { nueva: 1 }); });
+    el.querySelector('[data-ir-horarios]').addEventListener('click', () => { cerrar(); ir('horarios', { nuevo: 1 }); });
     form.numero.focus();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const ficha = {};
+      for (const k of ['unidad', 'puesto', 'departamento', 'fecha_ingreso', 'salario', 'salario_periodo', 'nss', 'rfc', 'curp', 'correo', 'celular', 'calle', 'numero_domicilio', 'colonia', 'cp']) {
+        ficha[k] = form[k].value.trim();
+      }
+      if (!ficha.salario) ficha.salario_periodo = '';
       const cuerpo = {
         numero: form.numero.value.trim(),
         nombre: form.nombre.value.trim(),
-        departamento: form.departamento.value.trim(),
         modalidad: form.modalidad.value,
         sede_id: form.sede_id.value ? Number(form.sede_id.value) : null,
         horario_id: form.horario_id.value ? Number(form.horario_id.value) : null,
+        ...ficha,
         ...(form.pin.value ? { pin: form.pin.value } : {}),
         ...(form.motivo && form.motivo.value.trim() ? { motivo: form.motivo.value.trim() } : {}),
       };
       try {
         await api(esNuevo ? 'admin/empleados.php' : `admin/empleados.php?id=${emp.id}`, { metodo: esNuevo ? 'POST' : 'PUT', cuerpo });
-        aviso(esNuevo ? `${cuerpo.nombre} ya puede iniciar sesión con su número y PIN.` : 'Cambios guardados.');
+        aviso(esNuevo ? `${cuerpo.nombre} ya puede iniciar sesión con su número y PIN.` : 'Ficha guardada.');
         cerrar();
         await recargarCatalogos();
         cargar();
@@ -155,7 +244,7 @@ export async function montar(cont, params) {
       try {
         if (a === 'historial') return ir('asistencia', { empleado_id: emp.id, desde: '2000-01-01' });
         if (a === 'baja') {
-          const r = await confirmar({ titulo: `Dar de baja a ${emp.nombre}`, texto: 'Se cerrarán sus sesiones y ya no podrá checar. Sus checadas se conservan.', boton: 'Dar de baja', peligro: true, pedirMotivo: true });
+          const r = await confirmar({ titulo: `Dar de baja a ${esc(emp.nombre)}`, texto: 'Se cerrarán sus sesiones y ya no podrá checar. Sus checadas y su ficha se conservan.', boton: 'Dar de baja', peligro: true, pedirMotivo: true });
           if (!r.ok) return;
           await api(`admin/empleados.php?id=${emp.id}`, { metodo: 'DELETE', cuerpo: { motivo: r.motivo } });
           aviso('Colaborador dado de baja.');
@@ -172,16 +261,270 @@ export async function montar(cont, params) {
     });
   }
 
+  // ---------------------------------------------------------------- Excel
+  async function libreria() {
+    await cargarScript('vendor/xlsx.full.min.js');
+    return self.XLSX;
+  }
+
+  async function exportar(boton) {
+    boton.disabled = true;
+    try {
+      const XLSX = await libreria();
+      const todos = (await api(`admin/empleados.php?${f.bajas ? 'bajas=1' : ''}`)).empleados;
+      const filas = todos.map((e) => {
+        const o = {};
+        for (const [col, k] of [...COLUMNAS, ...EXTRA_EXPORT]) {
+          o[col] = k === 'numero' ? e.numero_empleado : k === 'salario_periodo' ? (e.salario_periodo ? PERIODOS[e.salario_periodo] : '') : (e[k] ?? '');
+        }
+        o.MODALIDAD = e.modalidad === 'sitio' ? 'En sitio' : 'Home office';
+        o.SEDE = e.sede_nombre || '';
+        o.HORARIO = e.horario_nombre || '';
+        o.ESTADO = e.activo ? 'Activo' : 'Baja';
+        return o;
+      });
+      const hoja = XLSX.utils.json_to_sheet(filas);
+      hoja['!cols'] = Object.keys(filas[0] || {}).map((k) => ({ wch: Math.max(12, k.length + 2) }));
+      const libro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(libro, hoja, 'Colaboradores');
+      XLSX.writeFile(libro, `celioh-colaboradores-${fechaLocal(Date.now(), ZONA())}.xlsx`);
+      aviso(`Excel listo: ${fmtNum(filas.length)} colaboradores.`);
+    } catch (e) { aviso(e.message, 'error'); }
+    boton.disabled = false;
+  }
+
+  async function plantilla() {
+    const XLSX = await libreria();
+    const ejemplo = {
+      'UNIDAD': 'Sucursal Centro', 'N° EMPLEADO': '1050', 'NOMBRE': 'Nombre Apellido Apellido (EJEMPLO)', 'PUESTO': 'Cajero',
+      'SALARIO': 9500, 'FECHA DE INGRESO': '2025-01-15', 'NSS': '12345678901', 'RFC': 'XAXX010101000', 'CURP': 'XEXX010101HNLXXXA4',
+      'CORREO ELECTRONICO': 'correo@ejemplo.com', 'CELULAR': '8112345678', 'CALLE': 'Av. Juárez', 'NUMERO': '100', 'COLONIA': 'Centro', 'CP': '64000',
+    };
+    const hoja = XLSX.utils.json_to_sheet([ejemplo], { header: COLUMNAS.map(([c]) => c) });
+    hoja['!cols'] = COLUMNAS.map(([c]) => ({ wch: Math.max(14, c.length + 2) }));
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, 'Colaboradores');
+    XLSX.writeFile(libro, 'celioh-plantilla-colaboradores.xlsx');
+  }
+
+  /** Lee el archivo y devuelve filas con las claves de la API. */
+  async function leerArchivo(archivo) {
+    const XLSX = await libreria();
+    const libro = XLSX.read(await archivo.arrayBuffer(), { type: 'array' });
+    const hoja = libro.Sheets[libro.SheetNames[0]];
+    const matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, raw: true, defval: '' });
+    // Busca la fila de encabezados (puede haber títulos arriba)
+    let fila = -1;
+    let mapa = [];
+    for (let i = 0; i < Math.min(15, matriz.length); i++) {
+      const m = matriz[i].map((c) => ENCABEZADOS[normalizar(c)] || null);
+      if (m.includes('numero') && m.includes('nombre')) { fila = i; mapa = m; break; }
+    }
+    if (fila < 0) throw new Error('No encontramos los encabezados. El archivo debe tener al menos las columnas «N° EMPLEADO» y «NOMBRE».');
+    const reconocidas = [...new Set(mapa.filter(Boolean))];
+    const ignoradas = matriz[fila].filter((c, i) => String(c).trim() && !mapa[i]).map(String);
+    const filas = [];
+    for (const r of matriz.slice(fila + 1)) {
+      if (!r.some((c) => String(c).trim() !== '')) continue;
+      const o = {};
+      mapa.forEach((k, i) => { if (k) o[k] = convertir(XLSX, k, r[i]); });
+      filas.push(o);
+    }
+    return { filas, reconocidas, ignoradas };
+  }
+
+  function convertir(XLSX, k, v) {
+    if (v === '' || v == null) return '';
+    if (k === 'fecha_ingreso') {
+      if (typeof v === 'number') {
+        const d = XLSX.SSF.parse_date_code(v);
+        return d ? `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}` : String(v);
+      }
+      const t = String(v).trim();
+      let m = t.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/); // dd/mm/aaaa
+      if (m) {
+        const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+        return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      }
+      m = t.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})/);
+      if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      return t;
+    }
+    if (k === 'salario_periodo') {
+      const p = normalizar(v).toLowerCase();
+      return ['diario', 'semanal', 'quincenal', 'mensual'].includes(p) ? p : '';
+    }
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
+    return String(v).trim();
+  }
+
+  function importar() {
+    let datos = null;
+    const { el, cerrar } = dialogo(`
+      <div class="importar" data-paso="1">
+        <section class="importar__paso" data-p="1">
+          <p class="texto">Sube tu Excel de personal (.xlsx, .xls o .csv). Reconocemos estas columnas en cualquier orden:</p>
+          <p class="importar__cols">${COLUMNAS.map(([c]) => `<code>${c}</code>`).join(' ')}</p>
+          <p class="texto-sec">Si el <strong>N° EMPLEADO</strong> ya existe, se actualiza su ficha; las celdas vacías no borran nada. Si no existe, se crea con un PIN aleatorio.
+            <button type="button" class="enlace" data-plantilla>${icono('download', { tam: 16 })}Descargar plantilla</button></p>
+          <label class="soltar">
+            <input type="file" name="archivo" accept=".xlsx,.xls,.csv" required>
+            ${icono('file-spreadsheet', { tam: 32 })}<strong>Elige tu archivo</strong><span class="texto-sec" data-archivo>o arrástralo aquí</span>
+          </label>
+          <h3 class="subtitulo">Para los colaboradores nuevos</h3>
+          <div class="ficha__rejilla ficha__rejilla--2">
+            <fieldset class="campo"><legend class="campo__etiqueta">Modalidad</legend>
+              <div class="segmento segmento--form">
+                <label><input type="radio" name="modalidad" value="sitio" checked><span>En sitio</span></label>
+                <label><input type="radio" name="modalidad" value="home_office"><span>Home office</span></label>
+              </div></fieldset>
+            <label class="campo"><span class="campo__etiqueta">El SALARIO del archivo es</span>
+              <select class="campo__input" name="salario_periodo">${Object.entries(PERIODOS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+            <label class="campo"><span class="campo__etiqueta">Sede</span>
+              <select class="campo__input" name="sede_id"><option value="">Ninguna</option>${catalogos.sedes.map((s) => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('')}</select></label>
+            <label class="campo"><span class="campo__etiqueta">Horario</span>
+              <select class="campo__input" name="horario_id"><option value="">Sin horario</option>${catalogos.horarios.map((h) => `<option value="${h.id}">${esc(h.nombre)}</option>`).join('')}</select></label>
+          </div>
+          <label class="check"><input type="checkbox" name="sede_por_unidad" checked><span>Si la <strong>UNIDAD</strong> se llama igual que una sede, asignar esa sede (también a los que ya existen)</span></label>
+          <p class="form__error" role="alert"></p>
+          <div class="form__acciones">
+            <button type="button" class="btn btn--terciario" data-cerrar>Cancelar</button>
+            <button type="button" class="btn btn--primario" data-revisar>${icono('eye', { tam: 18 })}Revisar archivo</button>
+          </div>
+        </section>
+        <section class="importar__paso" data-p="2" hidden></section>
+        <section class="importar__paso" data-p="3" hidden></section>
+      </div>`, { titulo: 'Importar colaboradores desde Excel', ancho: 'xl' });
+    const raiz = el.querySelector('.importar');
+    const opciones = () => ({
+      modalidad: raiz.querySelector('[name=modalidad]:checked').value,
+      salario_periodo: raiz.querySelector('[name=salario_periodo]').value,
+      sede_id: Number(raiz.querySelector('[name=sede_id]').value) || null,
+      horario_id: Number(raiz.querySelector('[name=horario_id]').value) || null,
+      sede_por_unidad: raiz.querySelector('[name=sede_por_unidad]').checked,
+    });
+    const mostrar = (n) => raiz.querySelectorAll('[data-p]').forEach((s) => { s.hidden = s.dataset.p !== String(n); });
+    const inputArchivo = raiz.querySelector('[name=archivo]');
+    inputArchivo.addEventListener('change', () => { raiz.querySelector('[data-archivo]').textContent = inputArchivo.files[0]?.name || 'o arrástralo aquí'; });
+    raiz.querySelector('[data-plantilla]').addEventListener('click', plantilla);
+
+    raiz.querySelector('[data-revisar]').addEventListener('click', async (e) => {
+      const boton = e.currentTarget;
+      const err = raiz.querySelector('[data-p="1"] .form__error');
+      err.textContent = '';
+      const archivo = inputArchivo.files[0];
+      if (!archivo) { err.textContent = 'Elige un archivo.'; return; }
+      boton.disabled = true;
+      try {
+        datos = await leerArchivo(archivo);
+        if (!datos.filas.length) throw new Error('El archivo no tiene filas debajo de los encabezados.');
+        const sim = await api('admin/empleados_importar.php', { metodo: 'POST', cuerpo: { simular: true, filas: datos.filas, opciones: opciones() }, timeout: 120000 });
+        vistaPrevia(sim);
+      } catch (ex) { err.textContent = ex.message; }
+      boton.disabled = false;
+    });
+
+    function vistaPrevia(sim) {
+      const p2 = raiz.querySelector('[data-p="2"]');
+      const fila = (r) => {
+        const o = datos.filas[r.fila - 1] || {};
+        return `<tr class="${r.accion === 'error' ? 'fila--error' : ''}">
+          <td class="num">${r.fila}</td>
+          <td>${r.accion === 'crear' ? `<span class="badge badge--ok">${icono('circle-plus')}Nuevo</span>`
+            : r.accion === 'actualizar' ? `<span class="badge badge--neutral">${icono('pencil')}Actualizar</span>`
+            : `<span class="badge badge--err">${icono('alerta')}Error</span>`}${r.reactivar ? '<span class="sub">Está dado de baja: no se reactiva</span>' : ''}</td>
+          <td>${esc(r.numero || '')}</td><td>${esc(r.nombre || '')}</td><td>${esc(o.puesto || '')}</td><td>${esc(o.unidad || '')}</td>
+          <td>${r.errores.length ? `<ul class="errores">${r.errores.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</td></tr>`;
+      };
+      const conError = sim.resultados.filter((r) => r.accion === 'error');
+      p2.innerHTML = `
+        <div class="mosaico-mini">
+          <div><strong>${fmtNum(sim.crear)}</strong><span>Nuevos</span></div>
+          <div><strong>${fmtNum(sim.actualizar)}</strong><span>Se actualizarán</span></div>
+          <div><strong>${fmtNum(sim.errores)}</strong><span>Con errores (se omiten)</span></div>
+        </div>
+        <p class="texto-sec">Columnas reconocidas: ${datos.reconocidas.map((k) => `<code>${esc((COLUMNAS.concat(EXTRA_EXPORT).find(([, x]) => x === k) || [k])[0])}</code>`).join(' ')}
+          ${datos.ignoradas.length ? `<br>Se ignoran: ${datos.ignoradas.map((c) => `<code>${esc(c)}</code>`).join(' ')}` : ''}</p>
+        ${conError.length ? `<p class="nota nota--err">${icono('alerta', { tam: 18 })}<span>Corrige estas filas en tu Excel y vuelve a importarlo, o continúa sin ellas.</span></p>` : ''}
+        <div class="chips" role="group" aria-label="Filtrar">
+          <button type="button" class="chip" data-ver="todas" aria-pressed="true">Todas (${sim.resultados.length})</button>
+          <button type="button" class="chip" data-ver="error" aria-pressed="false">Con errores (${conError.length})</button>
+        </div>
+        <div class="tabla-scroll importar__tabla">
+          <table class="tabla tabla--compacta">
+            <thead><tr><th scope="col" class="num">Fila</th><th scope="col">Acción</th><th scope="col">N°</th><th scope="col">Nombre</th><th scope="col">Puesto</th><th scope="col">Unidad</th><th scope="col">Problemas</th></tr></thead>
+            <tbody data-filas>${sim.resultados.slice(0, 500).map(fila).join('')}</tbody>
+          </table>
+        </div>
+        <p class="form__error" role="alert"></p>
+        <div class="form__acciones">
+          <button type="button" class="btn btn--terciario" data-volver>${icono('arrow-left', { tam: 18 })}Volver</button>
+          <button type="button" class="btn btn--primario" data-confirmar ${sim.crear + sim.actualizar ? '' : 'disabled'}>${icono('check', { tam: 18 })}Importar ${fmtNum(sim.crear + sim.actualizar)} colaboradores</button>
+        </div>`;
+      mostrar(2);
+      p2.querySelector('.chips').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ver]');
+        if (!b) return;
+        p2.querySelectorAll('[data-ver]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        p2.querySelector('[data-filas]').innerHTML = (b.dataset.ver === 'error' ? conError : sim.resultados).slice(0, 500).map(fila).join('');
+      });
+      p2.querySelector('[data-volver]').addEventListener('click', () => mostrar(1));
+      p2.querySelector('[data-confirmar]').addEventListener('click', async (e) => {
+        const boton = e.currentTarget;
+        const texto = boton.innerHTML;
+        boton.disabled = true;
+        boton.innerHTML = `${icono('loader', { tam: 18, clase: 'spin' })}Importando…`;
+        try {
+          const r = await api('admin/empleados_importar.php', { metodo: 'POST', cuerpo: { simular: false, filas: datos.filas, opciones: opciones() }, timeout: 180000 });
+          resultado(r);
+        } catch (ex) {
+          p2.querySelector('.form__error').textContent = ex.message;
+          boton.disabled = false;
+          boton.innerHTML = texto;
+        }
+      });
+    }
+
+    function resultado(r) {
+      const p3 = raiz.querySelector('[data-p="3"]');
+      p3.innerHTML = `
+        <div class="resultado-import">
+          <span class="kpi__ico kpi__ico--cel">${icono('circle-check', { tam: 28 })}</span>
+          <h3>Importación terminada</h3>
+          <p>${fmtNum(r.crear)} colaboradores nuevos · ${fmtNum(r.actualizar)} fichas actualizadas${r.errores ? ` · ${fmtNum(r.errores)} filas omitidas por errores` : ''}.</p>
+        </div>
+        ${r.pines && r.pines.length ? `
+          <p class="nota nota--err">${icono('key-round', { tam: 18 })}<span><strong>Descarga ahora los PIN iniciales.</strong> Por seguridad se guardan cifrados y no se pueden volver a ver.
+            Entrégale a cada persona su número y su PIN; puede cambiarlo RH después.</span></p>
+          <button type="button" class="btn btn--primario btn--grande" data-pines>${icono('download', { tam: 20 })}Descargar PIN iniciales (Excel)</button>` : ''}
+        <div class="form__acciones"><button type="button" class="btn btn--terciario" data-cerrar>Cerrar</button></div>`;
+      mostrar(3);
+      p3.querySelector('[data-pines]')?.addEventListener('click', async () => {
+        const XLSX = await libreria();
+        const hoja = XLSX.utils.json_to_sheet(r.pines.map((p) => ({ 'N° EMPLEADO': p.numero, NOMBRE: p.nombre, PIN: p.pin, 'CÓDIGO DE EMPRESA': sesion().admin.organizacion.codigo })));
+        hoja['!cols'] = [{ wch: 14 }, { wch: 36 }, { wch: 8 }, { wch: 20 }];
+        const libro = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(libro, hoja, 'PIN iniciales');
+        XLSX.writeFile(libro, `celioh-pines-${fechaLocal(Date.now(), ZONA())}.xlsx`);
+      });
+      recargarCatalogos().then(cargar);
+    }
+  }
+
+  // ---------------------------------------------------------------- eventos
   let espera = null;
   cont.querySelector('[name=q]').addEventListener('input', (e) => {
     clearTimeout(espera);
     espera = setTimeout(() => { f.q = e.target.value.trim(); cargar(); }, 300);
   });
   cont.querySelector('[name=bajas]').addEventListener('change', (e) => { f.bajas = e.target.checked; cargar(); });
+  cont.querySelector('[name=horario]').addEventListener('change', (e) => { f.horario = e.target.value; pintar(); });
   cont.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if ('nuevo' in b.dataset) formulario(null);
+    if ('importar' in b.dataset) importar();
+    if ('exportar' in b.dataset) exportar(b);
     if (b.dataset.editar) formulario(lista.find((x) => x.id === Number(b.dataset.editar)));
     if (b.dataset.mas) menuMas(lista.find((x) => x.id === Number(b.dataset.mas)));
     if ('reintentar' in b.dataset) cargar();
@@ -192,3 +535,4 @@ export async function montar(cont, params) {
   if (params.nuevo) formulario(null);
   return null;
 }
+

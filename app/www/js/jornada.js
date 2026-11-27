@@ -77,20 +77,79 @@ function minutos(hhmm) {
   return h * 60 + m;
 }
 
-/** Duración programada en ms (sin la comida). */
-export function duracionProgramada(h) {
+const DIA_ABR = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+/** Turno de un día (1 = lunes … 7 = domingo): { entrada, salida, comida_min, cruza_medianoche } o null. */
+export function turnoDelDia(h, dow) {
   if (!h) return null;
-  return (((minutos(h.hora_salida) - minutos(h.hora_entrada) + 1440) % 1440) - h.comida_min) * 60000;
+  if (h.semana && Object.keys(h.semana).length) return h.semana[dow] || h.semana[String(dow)] || null;
+  // Perfil guardado antes de los horarios por día
+  return h.dias && h.dias.includes(dow)
+    ? { entrada: h.hora_entrada, salida: h.hora_salida, comida_min: h.comida_min, cruza_medianoche: h.cruza_medianoche }
+    : null;
 }
 
-/** Puntualidad de una entrada: { fecha, diffMin, aTiempo, programado }. */
+/** Duración programada en ms (sin la comida) del turno de una fecha, o del primer día laboral. */
+export function duracionProgramada(h, fecha) {
+  if (!h) return null;
+  const t = fecha ? turnoDelDia(h, diaSemana(fecha)) : turnoDelDia(h, (h.dias || [])[0]);
+  if (!t) return null;
+  return Math.max(0, ((minutos(t.salida) - minutos(t.entrada) + 1440) % 1440) - t.comida_min) * 60000;
+}
+
+/** Horas programadas en la semana (ms). */
+export function horasSemana(h) {
+  let total = 0;
+  for (let d = 1; d <= 7; d++) {
+    const t = turnoDelDia(h, d);
+    if (t) total += Math.max(0, ((minutos(t.salida) - minutos(t.entrada) + 1440) % 1440) - t.comida_min) * 60000;
+  }
+  return total;
+}
+
+/** Agrupa días consecutivos con el mismo turno: [{ dias: [1..5], entrada, salida, comida_min }]. */
+export function agruparSemana(h) {
+  const grupos = [];
+  for (let d = 1; d <= 7; d++) {
+    const t = turnoDelDia(h, d);
+    if (!t) continue;
+    const ult = grupos[grupos.length - 1];
+    if (ult && ult.dias[ult.dias.length - 1] === d - 1 && ult.entrada === t.entrada && ult.salida === t.salida && ult.comida_min === t.comida_min) {
+      ult.dias.push(d);
+    } else {
+      grupos.push({ dias: [d], ...t });
+    }
+  }
+  return grupos;
+}
+
+/** "Lun–Vie", "Sáb", "Sáb y Dom". */
+export function etiquetaDias(dias) {
+  if (dias.length === 1) return DIA_ABR[dias[0]];
+  if (dias.length === 2) return `${DIA_ABR[dias[0]]} y ${DIA_ABR[dias[1]]}`;
+  return `${DIA_ABR[dias[0]]}–${DIA_ABR[dias[dias.length - 1]]}`;
+}
+
+/**
+ * Puntualidad de una entrada frente al turno del día que le corresponde
+ * (busca ayer, hoy y mañana por los turnos que cruzan medianoche).
+ * Devuelve { fecha, diffMin, aTiempo, programado, turno }.
+ */
 export function evaluarEntrada(ms, tz, h) {
-  let fecha = fechaLocal(ms, tz);
-  if (!h) return { fecha, diffMin: null, aTiempo: null, programado: false };
-  let diff = minutosLocal(ms, tz) - minutos(h.hora_entrada);
-  if (diff > 720) { diff -= 1440; fecha = sumarDias(fecha, 1); }
-  if (diff <= -720) { diff += 1440; fecha = sumarDias(fecha, -1); }
-  return { fecha, diffMin: diff, aTiempo: diff <= h.tolerancia_min, programado: h.dias.includes(diaSemana(fecha)) };
+  const hoy = fechaLocal(ms, tz);
+  if (!h) return { fecha: hoy, diffMin: null, aTiempo: null, programado: false, turno: null };
+  const min = minutosLocal(ms, tz);
+  let mejor = null;
+  for (const off of [0, -1, 1]) {
+    const f = sumarDias(hoy, off);
+    const t = turnoDelDia(h, diaSemana(f));
+    if (!t) continue;
+    const diff = min - minutos(t.entrada) - off * 1440;
+    if (Math.abs(diff) <= 720 && (!mejor || Math.abs(diff) < Math.abs(mejor.diffMin))) {
+      mejor = { fecha: f, diffMin: diff, aTiempo: diff <= h.tolerancia_min, programado: true, turno: t };
+    }
+  }
+  return mejor || { fecha: hoy, diffMin: null, aTiempo: null, programado: false, turno: null };
 }
 
 /**
@@ -118,10 +177,11 @@ export function estadoActual(eventos, ahoraMs, tz, horario) {
   const acciones = abierta.comio ? ['salida'] : ['salida_comer', 'salida'];
   let principal = 'salida';
   if (!abierta.comio) {
-    if (horario) {
-      const { fecha } = evaluarEntrada(abierta.inicio_ms, tz, horario);
-      const finProg = msDeFechaHora(horario.cruza_medianoche ? sumarDias(fecha, 1) : fecha, horario.hora_salida, tz);
-      principal = ahoraMs < finProg - 60 * 60000 ? 'salida_comer' : 'salida';
+    const ev = horario ? evaluarEntrada(abierta.inicio_ms, tz, horario) : null;
+    if (ev && ev.turno) {
+      const t = ev.turno;
+      const finProg = msDeFechaHora(t.salida <= t.entrada ? sumarDias(ev.fecha, 1) : ev.fecha, t.salida, tz);
+      principal = t.comida_min > 0 && ahoraMs < finProg - 60 * 60000 ? 'salida_comer' : 'salida';
     } else {
       principal = abierta.trabajado_ms < 6 * 3600000 ? 'salida_comer' : 'salida';
     }

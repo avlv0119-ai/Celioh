@@ -4,7 +4,7 @@
  *
  * POST {
  *   simular: true|false,        // true = solo valida y dice qué pasaría
- *   filas: [ { numero, nombre, unidad, puesto, salario, fecha_ingreso, nss, rfc, curp,
+ *   filas: [ { numero, nombre, departamento, unidad, puesto, salario, fecha_ingreso, nss, rfc, curp,
  *              correo, celular, calle, numero_domicilio, colonia, cp } ],
  *   opciones: { modalidad: "sitio"|"home_office", sede_id, horario_id,
  *               salario_periodo, sede_por_unidad: bool }
@@ -82,6 +82,10 @@ foreach ($filas as $i => $f) {
     } elseif (mb_strlen($nombre) > 120) {
         $errores[] = 'Nombre demasiado largo (máximo 120).';
     }
+    $departamento = trim((string) ($f['departamento'] ?? ''));
+    if (mb_strlen($departamento) > 80) {
+        $errores[] = 'Departamento demasiado largo (máximo 80).';
+    }
 
     // Solo las celdas con dato: las vacías no borran nada al actualizar
     $ficha = [];
@@ -125,7 +129,7 @@ foreach ($filas as $i => $f) {
     $resultados[] = ['fila' => $n, 'numero' => $numero, 'nombre' => $nombre ?: ($existe['nombre'] ?? ''), 'accion' => $accion,
         'errores' => $errores, 'reactivar' => $existe && !(int) $existe['activo']];
     if (!$errores) {
-        $plan[] = ['existe' => $existe, 'numero' => $numero, 'nombre' => $nombre, 'valores' => $valores, 'sede' => $sede];
+        $plan[] = ['existe' => $existe, 'numero' => $numero, 'nombre' => $nombre, 'valores' => $valores, 'sede' => $sede, 'departamento' => $departamento];
     }
 }
 
@@ -150,6 +154,7 @@ foreach ($plan as $p) {
         $set = [];
         $params = [];
         if ($p['nombre'] !== '') { $set[] = 'nombre = ?'; $params[] = $p['nombre']; }
+        if ($p['departamento'] !== '') { $set[] = 'departamento = ?'; $params[] = $p['departamento']; }
         if ($p['sede']) { $set[] = 'sede_id = ?'; $params[] = $p['sede']; }
         foreach ($v as $k => $val) { $set[] = "{$k} = ?"; $params[] = $val; }
         if ($set) {
@@ -158,8 +163,8 @@ foreach ($plan as $p) {
         }
     } else {
         $pin = (string) random_int(1000, 9999);
-        $cols = ['organizacion_id', 'numero_empleado', 'nombre', 'pin_hash', 'modalidad', 'sede_id', 'horario_id'];
-        $params = [$org, $p['numero'], $p['nombre'], password_hash($pin, PASSWORD_DEFAULT), $modalidad, $p['sede'], $horario];
+        $cols = ['organizacion_id', 'numero_empleado', 'nombre', 'departamento', 'pin_hash', 'modalidad', 'sede_id', 'horario_id'];
+        $params = [$org, $p['numero'], $p['nombre'], $p['departamento'] ?: null, password_hash($pin, PASSWORD_DEFAULT), $modalidad, $p['sede'], $horario];
         foreach ($v as $k => $val) { $cols[] = $k; $params[] = $val; }
         q('INSERT INTO empleados (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')', $params);
         $pines[] = ['numero' => $p['numero'], 'nombre' => $p['nombre'], 'pin' => $pin];

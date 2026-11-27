@@ -410,6 +410,50 @@ input[type=range] { width: 100%; accent-color: var(--midnight); min-height: 44px
 .mosaico-mini strong { font: 800 var(--fs-xl)/1.1 var(--font-ui); }
 .mosaico-mini span { font-size: var(--fs-xs); color: var(--ink-2); }
 
+/* -------------------------------------------------------------- ficha del colaborador */
+.ficha { gap: var(--s-5); }
+.ficha__seccion { border: 1px solid var(--border); border-radius: var(--r-card); padding: var(--s-4) var(--s-5) var(--s-5); margin: 0; background: var(--surface-soft); display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.ficha__seccion legend { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); font: 700 var(--fs-md)/1.2 var(--font-display); }
+.ficha__seccion legend .ico { color: var(--celestial); }
+.ficha__rejilla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+.ficha__rejilla--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ficha__doble { grid-column: span 2; }
+input[name="rfc"], input[name="curp"] { text-transform: uppercase; }
+.tabla-pie { padding: var(--s-3) var(--s-4); color: var(--ink-3); font-size: var(--fs-sm); border-top: 1px solid var(--border); }
+
+/* -------------------------------------------------------------- importar */
+.importar__paso { display: flex; flex-direction: column; gap: var(--s-4); }
+.importar__paso[hidden] { display: none; }
+.importar__cols { display: flex; flex-wrap: wrap; gap: 6px; }
+code { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 6px; border-radius: 6px; background: var(--cloud-2); color: var(--ink-2); }
+.soltar { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 140px; padding: var(--s-5); border: 2px dashed var(--celestial-200); border-radius: var(--r-card); background: var(--celestial-50); color: var(--midnight); cursor: pointer; text-align: center; }
+.soltar:hover, .soltar:focus-within { border-color: var(--midnight); }
+.soltar input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.importar__tabla { max-height: 420px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.importar__tabla thead th { position: sticky; top: 0; z-index: 1; }
+.fila--error td { background: rgba(249, 228, 229, 0.45); }
+.errores { margin: 0; padding-left: 1.1em; color: var(--err-fg); font-size: var(--fs-xs); }
+.resultado-import { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-2); padding: var(--s-4) 0; }
+.resultado-import h3 { font-size: var(--fs-xl); }
+
+/* -------------------------------------------------------------- horarios */
+.rejilla-horarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s-5); }
+.horario { display: flex; flex-direction: column; gap: var(--s-4); }
+.horario__cab { display: flex; gap: var(--s-3); align-items: center; }
+.horario__cab h2 { font-size: var(--fs-lg); }
+.horario__dias { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.horario__dias li { display: grid; grid-template-columns: 90px 1fr auto; gap: var(--s-3); align-items: baseline; padding: var(--s-2) 0; border-bottom: 1px solid var(--border); }
+.horario__dias li:last-child { border-bottom: 0; }
+.horario__dias small { color: var(--ink-3); }
+.horario__pie { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; margin-top: auto; }
+.horario__pie .form__acciones { margin: 0; }
+.semana td, .semana th { vertical-align: middle; }
+.semana .campo__input { min-width: 110px; }
+.semana__fila--libre td .campo__input { opacity: 0.45; }
+.semana__fila--libre th span { color: var(--ink-3); }
+.semana__ayuda { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.semana__ayuda .btn-chip { margin-left: 0; }
+
 /* -------------------------------------------------------------- estados */
 .estado-vacio { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-10) var(--s-4); color: var(--ink-3); text-align: center; }
 .estado-vacio--error { color: var(--err-fg); }
@@ -447,6 +491,7 @@ input[type=range] { width: 100%; accent-color: var(--midnight); min-height: 44px
   .barra__buscar { width: auto; flex: 1; }
   .contenido { padding: var(--s-4); }
   .detalle-grid, .form--mapa, .avisos-form { grid-template-columns: 1fr; }
+  .ficha__rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .aviso-card { grid-template-columns: auto 1fr; }
   .aviso-card__lectura { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--border); padding-top: var(--s-3); }
   .avisos-form__vista { position: static; }
@@ -458,6 +503,10 @@ input[type=range] { width: 100%; accent-color: var(--midnight); min-height: 44px
   .semanal__pie { grid-template-columns: 1fr; }
   .rejilla-config { grid-template-columns: 1fr; }
   .tarjeta { padding: var(--s-4); }
+  .ficha__rejilla, .ficha__rejilla--2 { grid-template-columns: 1fr; }
+  .ficha__doble { grid-column: auto; }
+  .horario__dias li { grid-template-columns: 70px 1fr; }
+  .horario__dias li .texto-sec { grid-column: 2; }
   .pagina-cab .filtros-linea { width: 100%; }
   .pagina-cab .filtros-linea .btn { flex: 1; }
   #avisos { left: var(--s-4); right: var(--s-4); }
