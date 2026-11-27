@@ -9,6 +9,7 @@
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/checadas.php';
 require __DIR__ . '/../lib/perfil.php';
+require __DIR__ . '/../lib/avisos.php';
 
 metodo('POST');
 $admin = requerir_admin();
@@ -117,4 +118,22 @@ if ($accion === 'agregar') {
 
 db()->commit();
 $r = checadas_efectivas('c.id = ? AND c.organizacion_id = ?', [$checadaId, $org]);
-responder(['checada' => formatear_checada($r[0], true)], 201);
+
+// Aviso automático al colaborador: transparencia sobre cualquier cambio a su registro
+$f = $r[0];
+$tzAviso = $f['zona_horaria'];
+$nombreTipo = ['entrada' => 'entrada', 'salida_comer' => 'salida a comer', 'regreso_comer' => 'regreso de comer', 'salida' => 'salida'];
+$cuando = fn(string $mysqlUtc) => fecha_hora_es(ms_desde_utc($mysqlUtc), $tzAviso);
+if ($accion === 'agregar') {
+    aviso_de_correccion($org, (int) $f['empleado_id'], 'RH agregó una checada a tu registro',
+        'Se registró tu ' . $nombreTipo[$f['tipo']] . ' del ' . $cuando($f['ocurrida_utc']) . ".\nMotivo: {$motivo}", (int) $admin['id']);
+} elseif ($accion === 'anular') {
+    aviso_de_correccion($org, (int) $f['empleado_id'], 'RH anuló una de tus checadas',
+        'Tu ' . $nombreTipo[$f['tipo']] . ' del ' . $cuando($f['ocurrida_utc']) . " ya no cuenta. El registro original se conserva.\nMotivo: {$motivo}", (int) $admin['id']);
+} else {
+    aviso_de_correccion($org, (int) $f['empleado_id'], 'RH ajustó una de tus checadas',
+        'Tu ' . $nombreTipo[$f['tipo']] . ' del ' . $cuando($f['ocurrida_utc']) . ' quedó como ' . $nombreTipo[$f['tipo_ef']]
+        . ' del ' . $cuando($f['ocurrida_ef']) . ". El registro original se conserva.\nMotivo: {$motivo}", (int) $admin['id']);
+}
+
+responder(['checada' => formatear_checada($f, true)], 201);

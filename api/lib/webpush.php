@@ -149,3 +149,71 @@ function wp_enviar_a_empleado(int $orgId, int $empleadoId, array $datos, string 
     }
     return $codigos;
 }
+
+/**
+ * Envía la misma notificación a varios empleados en paralelo (curl_multi, de 25 en 25).
+ * Devuelve ['enviados' => n, 'entregados' => n].
+ */
+function wp_enviar_a_empleados(int $orgId, array $empleadoIds, array $datos, string $motivo, int $ttl = 86400): array
+{
+    $res = ['enviados' => 0, 'entregados' => 0];
+    if (!wp_configurado() || !$empleadoIds) {
+        return $res;
+    }
+    $ids = array_values(array_unique(array_map('intval', $empleadoIds)));
+    $marcas = implode(',', array_fill(0, count($ids), '?'));
+    $subs = filas("SELECT * FROM suscripciones_push WHERE empleado_id IN ({$marcas})", $ids);
+    $cuerpoJson = json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    foreach (array_chunk($subs, 25) as $lote) {
+        $multi = curl_multi_init();
+        $manejadores = [];
+        foreach ($lote as $sub) {
+            try {
+                $ch = curl_init($sub['endpoint']);
+                curl_setopt_array($ch, [
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => wp_cifrar($cuerpoJson, $sub['p256dh'], $sub['auth']),
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_TIMEOUT => 15,
+                    CURLOPT_HTTPHEADER => [
+                        'Content-Type: application/octet-stream',
+                        'Content-Encoding: aes128gcm',
+                        'TTL: ' . $ttl,
+                        'Urgency: normal',
+                        'Authorization: vapid t=' . wp_jwt($sub['endpoint']) . ', k=' . cfg('vapid.publica'),
+                    ],
+                ]);
+                curl_multi_add_handle($multi, $ch);
+                $manejadores[] = [$ch, $sub];
+            } catch (Throwable $e) {
+                error_log('[celioh push] ' . $e->getMessage());
+            }
+        }
+        do {
+            $estado = curl_multi_exec($multi, $activos);
+            if ($activos) {
+                curl_multi_select($multi, 1.0);
+            }
+        } while ($activos && $estado === CURLM_OK);
+
+        foreach ($manejadores as [$ch, $sub]) {
+            $codigo = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_multi_remove_handle($multi, $ch);
+            curl_close($ch);
+            $res['enviados']++;
+            if ($codigo >= 200 && $codigo < 300) {
+                $res['entregados']++;
+                q('UPDATE suscripciones_push SET ultimo_envio = UTC_TIMESTAMP(), fallos = 0 WHERE id = ?', [$sub['id']]);
+            } elseif (in_array($codigo, [404, 410], true)) {
+                q('DELETE FROM suscripciones_push WHERE id = ?', [$sub['id']]);
+            } else {
+                q('UPDATE suscripciones_push SET fallos = LEAST(fallos + 1, 255) WHERE id = ?', [$sub['id']]);
+            }
+            q('INSERT INTO envios_push (organizacion_id, empleado_id, motivo, codigo_http) VALUES (?, ?, ?, ?)',
+                [$orgId, $sub['empleado_id'], $motivo, $codigo]);
+        }
+        curl_multi_close($multi);
+    }
+    return $res;
+}

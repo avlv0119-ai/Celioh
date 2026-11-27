@@ -288,6 +288,43 @@ CREATE TABLE envios_push (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- ---------------------------------------------------------------------------
+-- Avisos (comunicados de RH y avisos automáticos del sistema)
+-- Los destinatarios se fijan al enviar: así hay acuse de lectura por persona
+-- y los colaboradores nuevos no reciben avisos viejos.
+-- ---------------------------------------------------------------------------
+CREATE TABLE avisos (
+  id                     INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  organizacion_id        INT UNSIGNED NOT NULL,
+  titulo                 VARCHAR(120) NOT NULL,
+  mensaje                TEXT NOT NULL,
+  importancia            ENUM('normal','importante') NOT NULL DEFAULT 'normal',
+  requiere_confirmacion  TINYINT(1) NOT NULL DEFAULT 0,
+  categoria              ENUM('aviso','correccion') NOT NULL DEFAULT 'aviso',
+  audiencia              ENUM('todos','sede','departamento','personas') NOT NULL DEFAULT 'todos',
+  audiencia_detalle      VARCHAR(255) NULL,          -- nombre de la sede o del departamento
+  creado_por             INT UNSIGNED NULL,          -- administrador (NULL = sistema)
+  creado_en              DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expira_en              DATETIME NULL,              -- UTC; NULL = no vence
+  retirado_en            DATETIME NULL,              -- retirado por RH: ya no se muestra
+  push_enviados          INT UNSIGNED NOT NULL DEFAULT 0,
+  push_entregados        INT UNSIGNED NOT NULL DEFAULT 0,
+  KEY ix_avisos_org (organizacion_id, creado_en),
+  CONSTRAINT fk_avisos_org FOREIGN KEY (organizacion_id) REFERENCES organizaciones(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE avisos_destinatarios (
+  aviso_id       INT UNSIGNED NOT NULL,
+  empleado_id    INT UNSIGNED NOT NULL,
+  leido_en       DATETIME NULL,
+  confirmado_en  DATETIME NULL,
+  PRIMARY KEY (aviso_id, empleado_id),
+  KEY ix_avdest_emp (empleado_id, aviso_id),
+  CONSTRAINT fk_avdest_aviso FOREIGN KEY (aviso_id) REFERENCES avisos(id) ON DELETE CASCADE,
+  CONSTRAINT fk_avdest_emp FOREIGN KEY (empleado_id) REFERENCES empleados(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- ============================================================================
 -- DATOS DE PRUEBA (DEMO) — bórralos antes de usar en producción.
 --   Empresa:  código "demo"
@@ -327,3 +364,10 @@ INSERT INTO configuracion (organizacion_id, clave, valor) VALUES
   (1, 'precision_max_m', '100'),
   (1, 'biometria', 'opcional'),          -- opcional | requerida
   (1, 'ultimo_recordatorio', '');
+
+INSERT INTO avisos (id, organizacion_id, titulo, mensaje, importancia, requiere_confirmacion, audiencia, creado_por) VALUES
+  (1, 1, 'Bienvenida a Celioh. (DEMO)',
+   'A partir de hoy registramos la asistencia desde el teléfono. Si no tienes señal, tu checada se guarda y se envía sola cuando vuelvas a tener internet. El corte de nómina es los jueves a las 8:00 p. m.',
+   'importante', 1, 'todos', 1);
+
+INSERT INTO avisos_destinatarios (aviso_id, empleado_id) VALUES (1, 1), (1, 2), (1, 3), (1, 4);

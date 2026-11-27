@@ -8,7 +8,7 @@ DirectoryIndex hora.php
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # Carpetas internas: nunca accesibles desde la web
-  RewriteRule ^(lib|cron|tools)(/|$) - [F,L]
+  RewriteRule ^(lib|cron|tools|migraciones)(/|$) - [F,L]
 </IfModule>
 
 <IfModule mod_setenvif.c>

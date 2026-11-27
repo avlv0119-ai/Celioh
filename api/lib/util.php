@@ -133,6 +133,19 @@ function info_corte(array $conf, string $tz): array
 // ---------------------------------------------------------------------------
 // Validación y codificación
 // ---------------------------------------------------------------------------
+/** "viernes 27 de noviembre, 9:05 a. m." en la zona horaria dada. */
+function fecha_hora_es(int $ms, string $tz): string
+{
+    if (class_exists('IntlDateFormatter')) {
+        $f = new IntlDateFormatter('es_MX', IntlDateFormatter::NONE, IntlDateFormatter::NONE, $tz, null, "EEEE d 'de' MMMM, h:mm a");
+        $t = $f->format(intdiv($ms, 1000));
+        if ($t !== false) {
+            return $t;
+        }
+    }
+    return utc_desde_ms($ms)->setTimezone(new DateTimeZone($tz))->format('d/m/Y H:i');
+}
+
 function es_uuid(string $v): bool
 {
     return (bool) preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v);

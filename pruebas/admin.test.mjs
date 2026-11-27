@@ -149,6 +149,72 @@ test('baja: conserva historial y bloquea el acceso', async () => {
   assert.equal(det.status, 200, 'sus checadas siguen ahí');
 });
 
+let avisoId;
+
+test('avisos: envío por sede, solo lo reciben los de esa sede', async () => {
+  const r = await llamar('admin/avisos.php', {
+    metodo: 'POST', token: admin,
+    cuerpo: { titulo: `Simulacro ${sufijo}`, mensaje: 'Mañana a las 10:00 hay simulacro de evacuación.', importancia: 'importante',
+      requiere_confirmacion: true, audiencia: 'sede', sede_id: 1, enviar_push: true, vigencia_dias: 7 },
+  });
+  assert.equal(r.status, 201, JSON.stringify(r.datos));
+  avisoId = r.datos.id;
+  assert.ok(r.datos.destinatarios >= 2);
+  const carla = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero: '2001', pin: '3456' } });
+  const diego = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero: '2002', pin: '4567' } });
+  const vC = await llamar('empleado/avisos.php', { token: carla.datos.token });
+  const vD = await llamar('empleado/avisos.php', { token: diego.datos.token });
+  assert.ok(vC.datos.avisos.some((a) => a.id === avisoId), 'Carla (Oficina Centro) lo recibe');
+  assert.ok(!vD.datos.avisos.some((a) => a.id === avisoId), 'Diego (Planta Apodaca) no lo recibe');
+  assert.ok(vC.datos.sin_leer >= 1);
+
+  // El runner de Android pide solo lo nuevo
+  const nuevos = await llamar(`empleado/avisos.php?desde_id=${avisoId - 1}`, { token: carla.datos.token });
+  assert.deepEqual(nuevos.datos.avisos.map((a) => a.id), [avisoId]);
+
+  // Lee y confirma (idempotente)
+  for (let i = 0; i < 2; i++) {
+    const m = await llamar('empleado/avisos.php', { metodo: 'POST', token: carla.datos.token, cuerpo: { marcas: [{ id: avisoId, confirmar: true }] } });
+    assert.equal(m.status, 200);
+  }
+  // Diego no puede marcar un aviso que no es suyo
+  const ajeno = await llamar('empleado/avisos.php', { metodo: 'POST', token: diego.datos.token, cuerpo: { marcas: [{ id: avisoId, confirmar: true }] } });
+  assert.equal(ajeno.datos.actualizadas, 0);
+
+  const det = await llamar(`admin/avisos.php?id=${avisoId}`, { token: admin });
+  assert.equal(det.datos.aviso.confirmados, 1);
+  const filaCarla = det.datos.destinatarios.find((x) => x.numero === '2001');
+  assert.ok(filaCarla.leido_ms && filaCarla.confirmado_ms);
+  const despues = await llamar(`empleado/avisos.php?desde_id=${avisoId - 1}`, { token: carla.datos.token });
+  assert.equal(despues.datos.avisos.length, 0, 'ya leído: el runner no lo vuelve a notificar');
+});
+
+test('avisos: validaciones y personas específicas solo de la empresa', async () => {
+  const sinAud = await llamar('admin/avisos.php', { metodo: 'POST', token: admin, cuerpo: { titulo: 'x', mensaje: 'y' } });
+  assert.equal(sinAud.status, 422);
+  const vacio = await llamar('admin/avisos.php', { metodo: 'POST', token: admin, cuerpo: { titulo: 'x', mensaje: 'y', audiencia: 'personas', empleados: [999999] } });
+  assert.equal(vacio.status, 422);
+  const dep = await llamar('admin/avisos.php', { metodo: 'POST', token: admin, cuerpo: { titulo: 'Ventas', mensaje: 'Junta a las 9', audiencia: 'departamento', departamento: 'Ventas' } });
+  assert.equal(dep.status, 201);
+  assert.equal(dep.datos.destinatarios, 1);
+});
+
+test('avisos: retirar lo quita de los teléfonos y queda en auditoría', async () => {
+  const r = await llamar(`admin/avisos.php?id=${avisoId}`, { metodo: 'DELETE', token: admin, cuerpo: { motivo: 'Se pospuso el simulacro' } });
+  assert.equal(r.status, 200);
+  const carla = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero: '2001', pin: '3456' } });
+  const v = await llamar('empleado/avisos.php', { token: carla.datos.token });
+  assert.ok(!v.datos.avisos.some((a) => a.id === avisoId));
+  const aud = await llamar('admin/auditoria.php?entidad=aviso', { token: admin });
+  assert.ok(aud.datos.eventos.some((e) => e.accion === 'aviso.retirar'));
+});
+
+test('avisos: cada corrección avisa al colaborador', async () => {
+  const r = await llamar('admin/avisos.php?categoria=correccion', { token: admin });
+  assert.ok(r.datos.avisos.length >= 2, 'agregar + ajustar generaron avisos');
+  assert.match(r.datos.avisos[0].mensaje, /Motivo:/);
+});
+
 test('aislamiento: un admin de otra empresa no ve ni toca datos ajenos', { skip: !process.env.CELIOH_CONFIG }, async () => {
   const correo = `rh-${sufijo}@otra.example`;
   execFileSync('php', [path.join(RAIZ, 'api/tools/crear_empresa.php'), `--codigo=otra-${sufijo}`, '--nombre=Otra Empresa (PRUEBA)',
@@ -162,6 +228,10 @@ test('aislamiento: un admin de otra empresa no ve ni toca datos ajenos', { skip:
   assert.equal((await llamar('admin/correcciones.php', { metodo: 'POST', token: otro, cuerpo: { accion: 'anular', checada_id: 1, motivo: 'intento cruzado' } })).status, 404);
   const ajenas = await llamar('admin/checadas.php?desde=2020-01-01&todo=1', { token: otro });
   assert.equal(ajenas.datos.total, 0);
+  assert.equal((await llamar(`admin/avisos.php?id=${avisoId}`, { token: otro })).status, 404);
+  assert.equal((await llamar('admin/avisos.php', { token: otro })).datos.avisos.length, 0);
+  const cruzadoAviso = await llamar('admin/avisos.php', { metodo: 'POST', token: otro, cuerpo: { titulo: 'x', mensaje: 'y', audiencia: 'personas', empleados: [1, 2, 3] } });
+  assert.equal(cruzadoAviso.status, 422, 'no puede mandar avisos a colaboradores de otra empresa');
   // Un empleado de "demo" no puede entrar con el código de la otra empresa
   const cruzado = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: `otra-${sufijo}`, numero: '1001', pin: '1234' } });
   assert.equal(cruzado.status, 401);
