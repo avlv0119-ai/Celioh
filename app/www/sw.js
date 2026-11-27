@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.2.0';
+const VERSION = 'celioh-1.2.1';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -68,6 +68,9 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;       // API, clima, etc.: directo a la red
   const base = new URL('./', self.registration.scope).pathname;
   if (url.pathname.startsWith(base + 'admin/')) return;  // el Hub no se guarda en caché
+  // Lo que pide el Hub (js/jornada.js, css/tokens.css, config.js…) nunca sale de la
+  // caché de la app: podría ser de otra versión que la del Hub.
+  if ((req.referrer || '').startsWith(new URL('admin/', self.registration.scope).href)) return;
   if (url.pathname.startsWith(base + 'api/')) return;    // la API siempre va directo a la red
   if (url.pathname.startsWith(base + 'runners/')) return;
 
