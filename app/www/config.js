@@ -12,7 +12,7 @@
 self.CELIOH = {
   API_URL: 'https://TU-DOMINIO.com/api',
   EMPRESA: '',
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
 };
 
 // Pruebas en tu computadora: si abres la app en localhost, usa la API local.

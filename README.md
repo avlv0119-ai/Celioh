@@ -9,6 +9,8 @@
 | **API** (`api/`) | PHP 8 sin frameworks + MySQL | Hostinger (hosting compartido) |
 | **Hub** (`admin/`) | Panel web del administrador | GitHub Pages, en `/admin` |
 
+**Avisos:** RH puede mandar comunicados a todo el equipo, a una sede, a un departamento o a personas específicas. Llegan a la bandeja de la app aunque el colaborador esté sin señal, pueden pedir confirmación de «Enterado» y el Hub muestra quién los leyó. Ver la [sección 10](#avisos-y-notificaciones).
+
 ```
 Celioh/
 ├── app/
@@ -23,9 +25,10 @@ Celioh/
 │   └── assets/              ← fuentes para íconos y splash de Android
 ├── api/
 │   ├── schema.sql · config.example.php · .htaccess · hora.php
-│   ├── empleado/  (login, perfil, sincronizar, historial, biometria, push)
+│   ├── empleado/  (login, perfil, sincronizar, historial, biometria, push, avisos)
 │   ├── admin/     (sesion, resumen, empleados, sedes, horarios, checadas,
-│   │               correcciones, configuracion, auditoria, push_prueba)
+│   │               correcciones, avisos, configuracion, auditoria, push_prueba)
+│   ├── migraciones/ (cambios para bases ya importadas)
 │   ├── lib/  ·  cron/recordatorio_corte.php  ·  tools/
 ├── admin/                   ← Hub (index.html, css/, js/, vendor/ Leaflet y SheetJS)
 ├── pruebas/                 ← pruebas automáticas (API y punta a punta)
@@ -66,6 +69,8 @@ Celioh/
 | Carla Treviño | empresa `demo`, número **2001**, PIN **3456** | Sitio: Oficina Centro, 150 m |
 | Diego Salinas | empresa `demo`, número **2002**, PIN **4567** | Sitio: Planta Apodaca, 300 m, turno nocturno |
 
+También hay un aviso DEMO de bienvenida, importante y con confirmación, enviado a los 4 colaboradores.
+
 Las sedes DEMO están en Monterrey. Para probar «dentro del radio» desde otra ciudad, edita la sede en el Hub y colócala tocando el mapa donde estés.
 
 ---
@@ -78,6 +83,8 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 1. Entra a **hPanel → Bases de datos → Bases de datos MySQL**.
 2. Crea la base y su usuario. Anota los **cuatro** datos: nombre de la base (`u123456789_celioh`), usuario, contraseña y host (casi siempre `localhost`).
 3. Abre **phpMyAdmin**, elige la base nueva, ve a **Importar**, sube `api/schema.sql` y pulsa **Continuar**.
+
+> **¿Ya habías importado `schema.sql` antes de que existieran los avisos?** Importa también `api/migraciones/001_avisos.sql`, que solo agrega las tablas nuevas. Si importas el esquema por primera vez, no hace falta.
 
 ### 2.2 Subir los archivos
 1. En **hPanel → Sitios web → Administrador de archivos**, abre `public_html` del dominio que usarás (por ejemplo `tu-dominio.com`).
@@ -226,7 +233,7 @@ Luego vuelve a compilar.
 ### 6.5 Notas de Android
 - **Sincronización con la app cerrada.** El background runner corre cada ~15 minutos; es el mínimo que permite Android, y el sistema puede retrasarlo para ahorrar batería. En teléfonos Xiaomi, Huawei, Samsung y Oppo conviene desactivar la optimización de batería de Celioh. (guía por marca: <https://dontkillmyapp.com>).
 - **Biometría.** Usa la huella o el reconocimiento facial del sistema (BiometricPrompt). Celioh. nunca recibe la huella ni el rostro.
-- **Recordatorios.** En Android son notificaciones locales del runner, así que no se necesita Firebase.
+- **Recordatorios y avisos.** En Android son notificaciones locales del runner, así que no se necesita Firebase. En cada revisión (~15 min), el runner también pregunta si RH mandó avisos nuevos y los muestra como notificación.
 
 ---
 
@@ -290,7 +297,7 @@ Primero vuelve a cargar la base desde `api/schema.sql`. Después corre:
 ```bash
 CELIOH_API=http://127.0.0.1:8090/api CELIOH_CONFIG=$PWD/api/config.php node --test --test-concurrency=1 "pruebas/*.test.mjs"
 ```
-Son 30 pruebas de la API. Cubren:
+Son 34 pruebas de la API. Cubren:
 - Login y bloqueo de cuentas.
 - Idempotencia por UUID.
 - Geocerca.
@@ -298,6 +305,7 @@ Son 30 pruebas de la API. Cubren:
 - Corte de nómina.
 - Firmas WebAuthn.
 - Hub, correcciones y auditoría.
+- Avisos: audiencias, lectura y confirmación, retiro y avisos de corrección.
 - Aislamiento entre empresas.
 
 Pruebas de punta a punta con Playwright (necesitan `npm i -D playwright`):
@@ -307,8 +315,8 @@ node pruebas/app.e2e.cjs ./capturas
 ```bash
 node pruebas/hub.e2e.cjs ./capturas
 ```
-- `app.e2e.cjs` revisa checar en línea, sin internet, recargar sin señal, el envío al volver la señal, el rechazo fuera del radio y la pantalla de instalación del iPhone.
-- `hub.e2e.cjs` revisa el login, los KPIs, filtros, el ajuste auditado, el Excel, las altas y el mapa.
+- `app.e2e.cjs` revisa checar en línea, sin internet, recargar sin señal, el envío al volver la señal, el rechazo fuera del radio, los avisos (incluida la lectura sin señal) y la pantalla de instalación del iPhone.
+- `hub.e2e.cjs` revisa el login, los KPIs, filtros, el ajuste auditado, el Excel, las altas, el mapa y el envío de avisos.
 
 La lista de pruebas manuales en teléfonos reales está en **[PRUEBAS.md](PRUEBAS.md)**.
 
@@ -353,6 +361,32 @@ El motivo queda escrito en la checada y se ve en el Hub.
 - La checada original **nunca se modifica**. Ajustar, anular o agregar una checada olvidada crea una corrección versionada, con motivo obligatorio.
 - Todo cambio en el Hub queda en **Auditoría**: quién, qué, cuándo, motivo, antes y después.
 
+### Avisos y notificaciones
+- **Hub → Avisos → Nuevo aviso:**
+  - Título y mensaje.
+  - A quién: todo el equipo, una sede, un departamento o personas específicas (con buscador). El Hub muestra en vivo cuántos lo recibirán.
+  - Importancia: normal o importante.
+  - Opcional: pedir confirmación de «Enterado».
+  - Vigencia: sin vencimiento, 1, 7 o 30 días.
+  - Notificación al teléfono.
+  - Una vista previa muestra cómo se verá en la app.
+- **Destinatarios:** se fijan al enviar, así hay acuse por persona y los colaboradores nuevos no reciben avisos viejos.
+- **En la app:**
+  - Una campana con contador lleva a la bandeja.
+  - Los avisos importantes o pendientes de confirmar aparecen en Inicio.
+  - La bandeja se guarda en el teléfono. «Leído» y «Enterado» funcionan sin señal y se registran al sincronizar.
+- **Notificación al teléfono:**
+  - **iPhone:** Web Push a quien activó «Recordatorios» en su perfil. Al tocarla, abre el aviso.
+  - **Android:** el runner revisa los avisos nuevos cada ~15 min y los notifica.
+  - El envío es en paralelo, así que un aviso a cientos de personas no tarda minutos.
+- **En el Hub, por cada aviso:**
+  - Leído por *N de M* y, si aplica, confirmado por *N de M*.
+  - El detalle por persona.
+  - **Recordar**: notifica de nuevo solo a quien no lo ha leído o confirmado.
+  - **Retirar**: deja de verse en los teléfonos y se conservan las lecturas.
+  - Todo queda en Auditoría.
+- **Avisos automáticos:** cuando RH ajusta, anula o agrega una checada, el colaborador recibe un aviso con el cambio y el motivo. Se ven en la pestaña «Automáticos».
+
 ### Multiempresa
 - Cada tabla lleva `organizacion_id` y la API filtra siempre por la empresa del token, nunca por un parámetro del navegador.
 - La prueba automática «aislamiento» comprueba que un administrador de otra empresa no puede ver ni tocar datos ajenos.
@@ -384,6 +418,7 @@ No afirmamos cumplimiento legal (LFPDPPP, NOM-035, etc.) sin una revisión espec
 - **iOS:** no permite sincronización en segundo plano en PWAs; por eso existen el banner rojo y el push del corte.
 
 **Siguientes fases** (fuera de esta entrega, según la especificación):
+- Avisos programados (enviar en una fecha futura) y avisos con archivos adjuntos.
 - Solicitudes (vacaciones, permisos, correcciones pedidas por el colaborador).
 - Incidencias con aprobación y tiempo extra autorizado.
 - Turnos rotativos y flexibles, y días festivos.

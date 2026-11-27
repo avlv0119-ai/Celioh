@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.0.0';
+const VERSION = 'celioh-1.1.0';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -27,6 +27,7 @@ const ARCHIVOS = [
   'img/icons/apple-touch-icon.png',
   'vendor/capacitor.js',
   'js/app.js',
+  'js/avisos.js',
   'js/api.js',
   'js/biometria.js',
   'js/checar.js',
@@ -106,10 +107,11 @@ self.addEventListener('notificationclick', (e) => {
   const destino = new URL(e.notification.data && e.notification.data.url || './', self.registration.scope).href;
   e.waitUntil((async () => {
     const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const aviso = new URL(destino).searchParams.get('aviso');
     for (const v of ventanas) {
       if (v.url.startsWith(self.registration.scope)) {
         await v.focus();
-        v.postMessage({ tipo: 'sincronizar' });
+        v.postMessage(aviso ? { tipo: 'abrir-aviso', id: Number(aviso) } : { tipo: 'sincronizar' });
         return;
       }
     }

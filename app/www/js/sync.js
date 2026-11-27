@@ -7,6 +7,7 @@
 import { api } from './api.js';
 import { kvGet, kvSet, pendientes, actualizarChecada, contarPendientes } from './db.js';
 import { espejoColaNativa } from './nativo.js';
+import { sincronizarAvisos } from './avisos.js';
 
 const LOTE = 100;
 let enCurso = null;
@@ -56,6 +57,9 @@ async function ejecutar(motivo) {
   }
   res.pendientes = await contarPendientes();
   espejoColaNativa().catch(() => {});
+  if (!res.error) {
+    sincronizarAvisos().then(() => espejoColaNativa()).catch(() => {});
+  }
   return emitir(res);
 }
 

@@ -33,7 +33,8 @@ export async function espejoColaNativa() {
   if (!esNativo) return;
   const Runner = plugin('BackgroundRunner');
   if (!Runner) return;
-  const [sesion, perfil, lista] = await Promise.all([kvGet('sesion'), kvGet('perfil'), pendientes()]);
+  const [sesion, perfil, lista, avisos] = await Promise.all([kvGet('sesion'), kvGet('perfil'), pendientes(), kvGet('avisos')]);
+  const ultimoAviso = avisos && avisos.lista.length ? Math.max(...avisos.lista.map((a) => a.id)) : 0;
   await Runner.dispatchEvent({
     label: ETIQUETA_RUNNER,
     event: 'celiohGuardarCola',
@@ -42,6 +43,7 @@ export async function espejoColaNativa() {
       token: sesion && !sesion.vencida ? sesion.token : '',
       checadas: lista.map((c) => ({ ...c.payload, origen: 'android_bg' })),
       corte: perfil ? perfil.corte : null,
+      ultimo_aviso_id: ultimoAviso,
     },
   });
 }

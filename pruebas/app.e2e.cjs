@@ -92,7 +92,44 @@ const log = (...a) => console.log('•', ...a);
     await p.screenshot({ path: `${OUT}/08-${v}.png`, fullPage: true });
   }
 
-  // 7) Login con PIN incorrecto (nuevo contexto)
+  // 7) Avisos: el de bienvenida (DEMO) es importante y pide confirmación
+  await p.click('.nav__item[data-ir="inicio"]');
+  await p.waitForSelector('.campana');
+  log('campana:', await p.getAttribute('.campana', 'aria-label'), '| aviso destacado:', !!(await p.$('.aviso-destacado')));
+  await p.screenshot({ path: `${OUT}/10-inicio-aviso.png` });
+  await p.click('.aviso-destacado');
+  await p.waitForSelector('.aviso-hoja [data-enterado]');
+  await p.screenshot({ path: `${OUT}/11-aviso-detalle.png` });
+  await p.click('.aviso-hoja [data-enterado]');
+  await esperar(1500);
+  log('tras «Enterado» ¿sigue destacado?', !!(await p.$('.aviso-destacado')));
+  // RH manda un aviso nuevo mientras la app está abierta y sin señal
+  await ctx.setOffline(true);
+  const API = process.env.CELIOH_API || 'http://127.0.0.1:8090/api';
+  const adm = await (await fetch(`${API}/admin/sesion.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ correo: 'admin@celioh.demo', password: 'Celioh2026!' }) })).json();
+  await fetch(`${API}/admin/avisos.php`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adm.token}` },
+    body: JSON.stringify({ titulo: 'Cambio de horario el lunes', mensaje: 'El lunes entramos a las 10:00 por mantenimiento.', audiencia: 'todos' }) });
+  await ctx.setOffline(false);
+  await p.waitForFunction(() => /1 sin leer/.test(document.querySelector('.campana')?.getAttribute('aria-label') || ''), null, { timeout: 20000 });
+  log('aviso nuevo llegó al volver la señal:', await p.getAttribute('.campana', 'aria-label'));
+  await p.click('.campana');
+  await p.waitForSelector('.avisos .aviso-item');
+  await esperar(300);
+  await p.screenshot({ path: `${OUT}/12-avisos.png`, fullPage: true });
+  log('avisos en la bandeja:', await p.$$eval('.aviso-item', (x) => x.length));
+  // Leer sin señal y que se registre al volver
+  await ctx.setOffline(true);
+  await p.click('.aviso-item--nuevo');
+  await p.waitForSelector('.aviso-hoja');
+  await p.click('.aviso-hoja [data-accion="cerrar-hoja"]');
+  await esperar(400);
+  await ctx.setOffline(false);
+  await esperar(4000);
+  const lista = await (await fetch(`${API}/admin/avisos.php`, { headers: { Authorization: `Bearer ${adm.token}` } })).json();
+  const nuevo = lista.avisos.find((x) => x.titulo === 'Cambio de horario el lunes');
+  log('lectura hecha sin señal registrada en el servidor:', nuevo && nuevo.leidos >= 1);
+
+  // 8) Login con PIN incorrecto (nuevo contexto)
   const ctx2 = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-MX' });
   const p2 = await ctx2.newPage();
   await p2.goto(`${BASE}/?empresa=demo`);
@@ -102,7 +139,7 @@ const log = (...a) => console.log('•', ...a);
   await p2.waitForFunction(() => document.querySelector('.campo__error')?.textContent.length > 0);
   log('PIN incorrecto:', await p2.textContent('.campo__error'));
 
-  // 8) iPhone en Safari sin instalar
+  // 9) iPhone en Safari sin instalar
   const ctx3 = await b.newContext({ ...devices['iPhone 13'], locale: 'es-MX' });
   const p3 = await ctx3.newPage();
   await p3.goto(`${BASE}/`);

@@ -124,15 +124,19 @@ export function vistaInicio(E, logo) {
     <header class="encabezado">
       <span class="logo" role="img" aria-label="Celioh.">${logo}</span>
       <div class="encabezado__der">
-        ${conexion(E)}
+        ${botonCampana(E)}
         <button type="button" class="avatar" data-ir="perfil" aria-label="Perfil de ${esc(perfil.empleado.nombre)}">${esc(iniciales(perfil.empleado.nombre))}</button>
       </div>
     </header>
+
+    <p class="estado-red">${conexion(E)}<span>Sincronizado ${esc(fmtRelativo(E.ultimaSync).toLowerCase())}</span></p>
 
     <section class="saludo">
       <h1>Hola, ${esc(nombre)}</h1>
       <p>${subtitulo}</p>
     </section>
+
+    ${avisoDestacado(E)}
 
     ${tarjetaCielo(E, ahora)}
 
@@ -164,8 +168,7 @@ export function vistaInicio(E, logo) {
         <span>Historial</span>
         ${icono('chevron-right', { tam: 20 })}
       </button>
-    </section>
-    <p class="pie-sync">${icono('refresh-cw', { tam: 14 })} Última sincronización: ${esc(fmtRelativo(E.ultimaSync))}</p>`;
+    </section>`;
 }
 
 function tarjetaCielo(E, ahora) {
@@ -243,6 +246,49 @@ function puntualidad(E, hoy) {
   const ev = evaluarEntrada(j.inicio_ms, E.tz, h);
   if (ev.aTiempo) return { etiqueta: 'Llegada a tiempo', valor: 'Sí', icono: 'circle-check' };
   return { etiqueta: 'Retardo', valor: `${ev.diffMin} min`, icono: 'clock' };
+}
+
+// ------------------------------------------------------------------ Avisos
+export function botonCampana(E) {
+  const n = E.avisos.filter((a) => !a.leido_ms).length;
+  return `<button type="button" class="campana" data-ir="avisos" aria-label="Avisos${n ? `, ${n} sin leer` : ''}">
+    ${icono(n ? 'bell-ring' : 'bell', { tam: 22 })}${n ? `<span class="campana__num">${n > 9 ? '9+' : n}</span>` : ''}</button>`;
+}
+
+function avisoDestacado(E) {
+  const a = E.avisos.find((x) => (x.requiere_confirmacion && !x.confirmado_ms) || (x.importancia === 'importante' && !x.leido_ms));
+  if (!a) return '';
+  return `
+    <button type="button" class="aviso-destacado" data-aviso="${a.id}">
+      <span class="aviso-destacado__ico">${icono('megaphone', { tam: 22 })}</span>
+      <span class="aviso-destacado__txt">
+        <span class="aviso-destacado__etiqueta">${a.requiere_confirmacion && !a.confirmado_ms ? 'Aviso · confirma que lo leíste' : 'Aviso importante'}</span>
+        <strong>${esc(a.titulo)}</strong>
+      </span>
+      ${icono('chevron-right', { tam: 22 })}
+    </button>`;
+}
+
+export function vistaAvisos(E) {
+  const lista = E.avisos;
+  const sinLeer = lista.filter((a) => !a.leido_ms).length;
+  return `
+    <header class="cabecera cabecera--volver">
+      <button type="button" class="volver" data-ir="inicio" aria-label="Volver a Inicio">${icono('arrow-left', { tam: 22 })}</button>
+      <div><h1>Avisos</h1><p>${sinLeer ? `${sinLeer} sin leer` : 'Estás al día'}</p></div>
+    </header>
+    ${!E.enLinea ? `<p class="nota nota--suave">${icono('wifi-off', { tam: 18 })}<span>Sin conexión: ves los avisos guardados en tu teléfono. Lo que leas se registrará al volver la señal.</span></p>` : ''}
+    ${lista.length ? `<ul class="avisos">${lista.map((a) => `
+      <li>
+        <button type="button" class="aviso-item ${a.leido_ms ? '' : 'aviso-item--nuevo'}" data-aviso="${a.id}">
+          <span class="aviso-item__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : 'megaphone', { tam: 20 })}</span>
+          <span class="aviso-item__txt">
+            <span class="aviso-item__cab"><strong>${esc(a.titulo)}</strong>${a.leido_ms ? '' : '<span class="punto-nuevo" aria-label="Sin leer"></span>'}</span>
+            <span class="aviso-item__msg">${esc(a.mensaje)}</span>
+            <span class="aviso-item__meta">${esc(fmtRelativo(a.creado_ms))}${a.importancia === 'importante' ? ` · <span class="badge badge--err">${icono('triangulo')}Importante</span>` : ''}${a.requiere_confirmacion ? (a.confirmado_ms ? ` · <span class="badge badge--ok">${icono('check-check')}Enterado</span>` : ` · <span class="badge badge--pend">${icono('check-check')}Confirma que lo leíste</span>`) : ''}</span>
+          </span>
+        </button>
+      </li>`).join('')}</ul>` : `<p class="vacio">${icono('inbox', { tam: 22 })} No tienes avisos.</p>`}`;
 }
 
 // ------------------------------------------------------------------ Mi jornada
@@ -422,6 +468,12 @@ export function vistaPerfil(E) {
         <div><dt>Horario</dt><dd>${h ? `${esc(hora12(h.hora_entrada))} – ${esc(hora12(h.hora_salida))}, ${esc(resumenDias(h.dias).toLowerCase())}` : 'Sin horario'}</dd></div>
       </dl>
     </section>
+
+    <button type="button" class="fila-enlace fila-enlace--tarjeta" data-ir="avisos">
+      <span class="fila-enlace__ico">${icono('megaphone', { tam: 20 })}</span>
+      <span>Avisos${E.avisos.filter((a) => !a.leido_ms).length ? ` <span class="badge badge--err">${E.avisos.filter((a) => !a.leido_ms).length} sin leer</span>` : ''}</span>
+      ${icono('chevron-right', { tam: 20 })}
+    </button>
 
     <section class="tarjeta">
       <h2>Seguridad</h2>

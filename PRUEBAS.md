@@ -100,6 +100,18 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] **Exportar a Excel** con filtros. **Esperado:** el archivo trae las hojas «Checadas» y «Jornadas» (horas por colaborador y día).
 - [ ] Inicia sesión con un administrador de **otra empresa**. **Esperado:** no ve colaboradores ni checadas de la empresa DEMO.
 
+### Avisos y notificaciones
+- [ ] En el Hub → **Avisos → Nuevo aviso**, elige «Una sede» (Oficina Centro), «Importante» y «Pedir confirmación de enterado». **Esperado:** el contador dice cuántos lo recibirán y la vista previa refleja el texto.
+- [ ] Envíalo con «Enviar notificación al teléfono». **Esperado:**
+  - **iPhone** (con Recordatorios activos): llega la notificación con «⚠» y al tocarla abre el aviso.
+  - **Android:** llega como notificación en la siguiente revisión (~15 min), aunque la app esté cerrada.
+- [ ] Un colaborador de **otra sede**. **Esperado:** no lo ve.
+- [ ] En la app de Carla. **Esperado:** la campana muestra el contador y el aviso aparece destacado en Inicio. Al tocar «Enterado», el Hub muestra «Confirmado por 1».
+- [ ] **Sin señal:** abre la bandeja, lee un aviso y luego conéctate. **Esperado:** en el Hub aparece como leído.
+- [ ] **Recordar.** **Esperado:** solo reciben la notificación quienes no lo han confirmado.
+- [ ] **Retirar.** **Esperado:** desaparece de los teléfonos al sincronizar.
+- [ ] Corrige una checada de Carla en Asistencia. **Esperado:** le llega el aviso «RH ajustó una de tus checadas» con el motivo.
+
 ### Accesibilidad
 - [ ] Navega el Hub solo con el teclado (Tab, Enter, Escape). **Esperado:** el foco siempre es visible y Escape cierra los diálogos, incluso con el foco en el mapa.
 - [ ] Activa **Reducir movimiento** en el teléfono. **Esperado:** las flechas animadas y las transiciones se detienen.
@@ -111,10 +123,12 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 
 | Prueba | Resultado |
 |---|---|
-| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (30 casos) | ✅ 30/30 |
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (34 casos) | ✅ 34/34 |
 | Cifrado Web Push (aes128gcm) y firma VAPID, descifrado con Node | ✅ |
-| `pruebas/app.e2e.cjs`: en línea, sin red, recarga sin red, reenvío al volver la señal, fuera de radio, PIN incorrecto, pantalla de instalación en iPhone | ✅ |
-| `pruebas/hub.e2e.cjs`: login, KPIs, tooltip, filtros, ajuste auditado, Excel, alta, mapa, auditoría, vista móvil | ✅ |
+| Push en lote en paralelo (curl_multi) a un receptor de prueba, descifrado con Node | ✅ |
+| Runner de Android simulado en Node contra la API: envía la cola y notifica avisos nuevos sin repetirlos | ✅ |
+| `pruebas/app.e2e.cjs`: en línea, sin red, recarga sin red, reenvío al volver la señal, fuera de radio, avisos (destacado, «Enterado», aviso nuevo al volver la señal, lectura sin señal), PIN incorrecto, pantalla de instalación en iPhone | ✅ |
+| `pruebas/hub.e2e.cjs`: login, KPIs, tooltip, filtros, ajuste auditado, Excel, alta, mapa, avisos, auditoría, vista móvil | ✅ |
 | Compilación del APK de depuración (Capacitor 8 + background runner + plugins) | ✅ `app-debug.apk` |
 
 Lo que solo puede probarse en teléfonos reales:
