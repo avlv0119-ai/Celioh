@@ -139,6 +139,13 @@ set_error_handler(function (int $nivel, string $mensaje, string $archivo = '', i
 
 set_exception_handler(function (Throwable $e) {
     error_log('[celioh] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    // Columna o tabla inexistente: subieron código nuevo sin importar su migración
+    if ($e instanceof PDOException && in_array((string) $e->getCode(), ['42S22', '42S02'], true) && PHP_SAPI !== 'cli') {
+        responder([
+            'error' => 'La base de datos no está actualizada. En phpMyAdmin importa las migraciones de api/migraciones/ que falten (por ejemplo 002_ficha_y_horarios.sql).',
+            'codigo' => 'migracion_pendiente',
+        ], 500);
+    }
     $extra = cfg('depuracion') ? ['detalle' => $e->getMessage(), 'donde' => basename($e->getFile()) . ':' . $e->getLine()] : [];
     if (PHP_SAPI === 'cli') {
         fwrite(STDERR, $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n");
