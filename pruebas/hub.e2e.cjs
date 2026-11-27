@@ -98,6 +98,29 @@ const log = (...a) => console.log('•', ...a);
   log('coordenadas tras tocar el mapa:', await p.textContent('[data-coords]'));
   await p.keyboard.press('Escape');
 
+  // Avisos
+  await p.click('.lateral__item[data-ruta=avisos]');
+  await p.waitForSelector('.aviso-card');
+  await p.click('[data-nuevo]');
+  await p.waitForSelector('dialog .avisos-form');
+  await p.fill('dialog [name=titulo]', 'Simulacro de evacuación');
+  await p.fill('dialog [name=mensaje]', 'El viernes a las 10:00 haremos un simulacro. Sigue las indicaciones de tu brigadista.');
+  await p.check('dialog [name=audiencia][value=sede]');
+  await p.check('dialog [name=importancia][value=importante]');
+  await p.check('dialog [name=requiere_confirmacion]');
+  await esperar(300);
+  log('conteo de destinatarios:', (await p.textContent('dialog [data-conteo]')).trim());
+  await p.screenshot({ path: path.join(OUT, 'hub-09-nuevo-aviso.png') });
+  await p.click('dialog button[type=submit]');
+  await esperar(1200);
+  if (await p.$('dialog[open]')) throw new Error('El aviso no se envió: ' + (await p.textContent('dialog .form__error')));
+  log('avisos en la lista:', await p.$$eval('.aviso-card', (r) => r.length));
+  await p.screenshot({ path: path.join(OUT, 'hub-10-avisos.png') });
+  await p.click('.aviso-card [data-detalle]');
+  await p.waitForSelector('.aviso-detalle .tabla');
+  log('destinatarios en el detalle:', await p.$$eval('.aviso-detalle tbody tr', (r) => r.length));
+  await p.keyboard.press('Escape');
+
   // Configuración y auditoría
   await p.click('.lateral__item[data-ruta=configuracion]');
   await p.waitForSelector('.rejilla-config');

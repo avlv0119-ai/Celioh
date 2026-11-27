@@ -5,6 +5,7 @@ import { api, sesion, guardarSesion, borrarSesion, esc, icono, iniciales, aviso,
 const RUTAS = {
   inicio: { titulo: 'Inicio', icono: 'house', modulo: './inicio.js' },
   asistencia: { titulo: 'Asistencia', icono: 'clock', modulo: './asistencia.js' },
+  avisos: { titulo: 'Avisos', icono: 'megaphone', modulo: './avisos.js' },
   colaboradores: { titulo: 'Colaboradores', icono: 'users', modulo: './colaboradores.js' },
   sedes: { titulo: 'Sedes', icono: 'map-pin', modulo: './sedes.js' },
   configuracion: { titulo: 'Configuración', icono: 'settings', modulo: './configuracion.js' },
