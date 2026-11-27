@@ -1,13 +1,17 @@
 // Hub › Configuración: corte de nómina, políticas, empresa y notificaciones.
 
-import { api, esc, icono, aviso, mostrarErrorForm, cargando, errorEstado, fmtFechaLarga, fmtHora, DIAS } from './comun.js';
+import { api, esc, icono, aviso, confirmar, mostrarErrorForm, cargando, errorEstado, fmtFechaLarga, fmtHora, DIAS, sesion, guardarSesion } from './comun.js';
 import { catalogos, recargarCatalogos, actualizarCorte } from './hub.js';
+import { montarAdministradores } from './cuentas.js';
 
 export async function montar(cont) {
   cont.innerHTML = `
     <div class="pagina-cab"><div><h1>Configuración</h1><p>Reglas de tu empresa. Los teléfonos reciben los cambios al sincronizar.</p></div></div>
     <div data-cuerpo>${cargando()}</div>`;
   const cuerpo = cont.querySelector('[data-cuerpo]');
+  let codigoActual = '';
+  // Link de la app con el código ya puesto (la app vive una carpeta arriba del Hub)
+  const linkApp = (codigo) => `${new URL('../', location.href).href}?empresa=${encodeURIComponent(codigo)}`;
 
   async function cargar() {
     try {
@@ -18,6 +22,7 @@ export async function montar(cont) {
 
   function pintar(c) {
     const k = c.configuracion;
+    codigoActual = c.organizacion.codigo;
     cuerpo.innerHTML = `
       <div class="rejilla-config">
         <form class="tarjeta form" data-form="corte" novalidate>
@@ -56,7 +61,12 @@ export async function montar(cont) {
         <form class="tarjeta form" data-form="empresa" novalidate>
           <div class="tarjeta__cab"><h2>${icono('edificio', { tam: 22 })} Empresa</h2></div>
           <label class="campo"><span class="campo__etiqueta">Nombre</span><input class="campo__input" name="nombre" value="${esc(c.organizacion.nombre)}" required maxlength="150"></label>
-          <label class="campo"><span class="campo__etiqueta">Código para iniciar sesión</span><input class="campo__input" value="${esc(c.organizacion.codigo)}" disabled></label>
+          <label class="campo"><span class="campo__etiqueta">Código para iniciar sesión</span>
+            <input class="campo__input" name="codigo" value="${esc(c.organizacion.codigo)}" required minlength="2" maxlength="30" pattern="[a-z0-9\-]{2,30}"
+              autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="ayuda-codigo">
+            <span class="texto-sec" id="ayuda-codigo">Lo escriben tus colaboradores en la app: minúsculas, números o guion. Si lo cambias, el anterior sigue funcionando.</span></label>
+          <p class="link-app">${icono('share', { tam: 16 })}<span>Link para tus colaboradores (ya trae el código):
+            <a href="${esc(linkApp(c.organizacion.codigo))}" target="_blank" rel="noopener">${esc(linkApp(c.organizacion.codigo))}</a></span></p>
           <label class="campo"><span class="campo__etiqueta">Zona horaria del corte</span>
             <select class="campo__input" name="zona_horaria">${['America/Monterrey', 'America/Mexico_City', 'America/Merida', 'America/Cancun', 'America/Chihuahua', 'America/Mazatlan', 'America/Hermosillo', 'America/Tijuana'].map((z) => `<option ${c.organizacion.zona_horaria === z ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
           <p class="form__error" role="alert"></p>
@@ -77,19 +87,34 @@ export async function montar(cont) {
           </form>
         </section>
 
+        <section class="tarjeta tarjeta--ancha" data-admins>
+          <div class="tarjeta__cab">
+            <div><h2>${icono('users', { tam: 22 })} Administradores del Hub</h2>
+              <p class="texto-sec">Todos tienen acceso completo a esta empresa. Cada uno entra con su correo y contraseña, y lo que hace queda en Auditoría.</p></div>
+            <button type="button" class="btn btn--secundario" data-nuevo-admin>${icono('user-plus', { tam: 18 })}Nuevo administrador</button>
+          </div>
+          <div data-lista></div>
+        </section>
+
         <section class="tarjeta">
           <div class="tarjeta__cab"><h2>${icono('calendar-clock', { tam: 22 })} Horarios</h2></div>
           <p class="texto">Los horarios ahora tienen su propia sección, con horas distintas por día (por ejemplo, sábado medio día).</p>
           <div class="form__acciones"><a class="btn btn--secundario" href="#/horarios">${icono('arrow-right', { tam: 18 })}Ir a Horarios</a></div>
         </section>
       </div>`;
+    montarAdministradores(cuerpo.querySelector('[data-admins]'));
   }
 
-  async function guardar(form, datos) {
+  async function guardar(form, datos, mensaje = 'Configuración guardada.') {
     try {
       const c = await api('admin/configuracion.php', { metodo: 'PUT', cuerpo: datos });
       actualizarCorte(c.corte);
-      aviso('Configuración guardada.');
+      // Nombre, código y zona también viven en la sesión del Hub y en el encabezado
+      const s = sesion();
+      if (s) guardarSesion({ ...s, admin: { ...s.admin, organizacion: { ...s.admin.organizacion, ...c.organizacion } } });
+      const empresa = document.querySelector('.barra__empresa span');
+      if (empresa) empresa.textContent = c.organizacion.nombre;
+      aviso(mensaje);
       pintar(c);
     } catch (e) { mostrarErrorForm(form, e); }
   }
@@ -100,7 +125,20 @@ export async function montar(cont) {
     const t = form.dataset.form;
     if (t === 'corte') guardar(form, { corte_dia: Number(form.corte_dia.value), corte_hora: form.corte_hora.value, recordatorio_hora: form.recordatorio_hora.value });
     if (t === 'politicas') guardar(form, { biometria: form.biometria.value, precision_max_m: Number(form.precision_max_m.value), tolerancia_reloj_min: Number(form.tolerancia_reloj_min.value) });
-    if (t === 'empresa') guardar(form, { nombre: form.nombre.value.trim(), zona_horaria: form.zona_horaria.value });
+    if (t === 'empresa') {
+      const codigo = form.codigo.value.trim().toLowerCase();
+      let mensaje;
+      if (codigo !== codigoActual) {
+        const c = await confirmar({
+          titulo: 'Cambiar el código de empresa',
+          texto: `Tus colaboradores escribirán «<strong>${esc(codigo)}</strong>» al iniciar sesión. Quienes ya tienen sesión abierta siguen igual, y «${esc(codigoActual)}» seguirá funcionando para no dejar fuera a nadie.`,
+          boton: 'Cambiar código',
+        });
+        if (!c.ok) return;
+        mensaje = `Listo: el código ahora es «${codigo}».`;
+      }
+      guardar(form, { nombre: form.nombre.value.trim(), codigo, zona_horaria: form.zona_horaria.value }, mensaje);
+    }
     if (t === 'prueba') {
       if (!form.empleado_id.value) return;
       try {
@@ -111,8 +149,11 @@ export async function montar(cont) {
   });
   cuerpo.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
-    if (!b) return;
+    if (!b || b.closest('[data-admins]')) return;
     if ('reintentar' in b.dataset) cargar();
+  });
+  cuerpo.addEventListener('input', (e) => {
+    if (e.target.name === 'codigo') e.target.value = e.target.value.toLowerCase().replace(/\s+/g, '-');
   });
 
   if (!catalogos.cargado) await recargarCatalogos();

@@ -4,6 +4,9 @@ import { api, esc, icono, fmtFechaHora, fechaLocal, sumarDias, cargando, vacio, 
 
 const ACCIONES = {
   'admin.iniciar_sesion': 'Inició sesión en el Hub',
+  'administrador.crear': 'Alta de administrador', 'administrador.editar': 'Edición de administrador',
+  'administrador.desactivar': 'Administrador desactivado', 'administrador.reactivar': 'Administrador reactivado',
+  'administrador.desbloquear': 'Administrador desbloqueado',
   'empleado.crear': 'Alta de colaborador',
   'empleado.editar': 'Edición de colaborador',
   'empleado.baja': 'Baja de colaborador',

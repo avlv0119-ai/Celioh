@@ -17,6 +17,32 @@ const CONFIG_DEFECTO = [
 // ---------------------------------------------------------------------------
 // Configuración por organización
 // ---------------------------------------------------------------------------
+/** Formato del código de empresa que se escribe en el login. */
+const CODIGO_EMPRESA = '/^[a-z0-9\-]{2,30}$/';
+
+/**
+ * Empresa activa por su código de login. Si la empresa cambió su código en el
+ * Hub, el anterior sigue funcionando (así nadie se queda fuera al renovar su sesión).
+ */
+function org_por_codigo(string $codigo): ?int
+{
+    $codigo = strtolower(trim($codigo));
+    $id = valor('SELECT id FROM organizaciones WHERE codigo = ? AND activo = 1', [$codigo]);
+    if ($id) {
+        return (int) $id;
+    }
+    if (!preg_match(CODIGO_EMPRESA, $codigo)) {
+        return null;
+    }
+    $id = valor(
+        "SELECT c.organizacion_id FROM configuracion c JOIN organizaciones o ON o.id = c.organizacion_id
+          WHERE c.clave = 'codigos_anteriores' AND o.activo = 1 AND CONCAT(',', c.valor, ',') LIKE ?
+          ORDER BY c.organizacion_id LIMIT 1",
+        ['%,' . $codigo . ',%']
+    );
+    return $id ? (int) $id : null;
+}
+
 function config_org(int $orgId): array
 {
     $conf = CONFIG_DEFECTO;

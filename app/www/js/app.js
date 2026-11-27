@@ -201,6 +201,7 @@ async function refrescarPerfil() {
     E.perfil = r.perfil;
     E.tz = r.perfil.zona_horaria;
     await kvSet('perfil', r.perfil);
+    await recordarEmpresa(r.perfil);
     await kvSet('sesion', { ...E.sesion, expira_ms: r.expira_ms });
     E.desfaseReloj = desfaseConocido();
     // Si la credencial biométrica se borró en el servidor (p. ej. RH la restableció), se apaga aquí también
@@ -521,7 +522,14 @@ async function guardarSesion(r, pin) {
   usarToken(r.token);
   await kvSet('sesion', E.sesion);
   await kvSet('perfil', r.perfil);
+  await recordarEmpresa(r.perfil);
   await bio.guardarPinLocal(pin);
+}
+
+/** Si RH cambió el código de empresa, el teléfono guarda el nuevo para renovar la sesión. */
+async function recordarEmpresa(perfil) {
+  const codigo = perfil && perfil.organizacion && perfil.organizacion.codigo;
+  if (codigo) await kvSet('empresa', codigo);
 }
 
 async function cerrarSesion() {

@@ -1,6 +1,7 @@
 // Celioh. Hub — armazón: inicio de sesión, barra lateral, encabezado y rutas.
 
 import { api, sesion, guardarSesion, borrarSesion, esc, icono, iniciales, aviso, fmtFechaLarga, fmtHora } from './comun.js';
+import { abrirMiCuenta } from './cuentas.js';
 
 const RUTAS = {
   inicio: { titulo: 'Inicio', icono: 'house', modulo: './inicio.js' },
@@ -145,6 +146,7 @@ async function montarMarco() {
             </button>
             <div class="perfil-menu__lista" role="menu" hidden>
               <div class="perfil-menu__quien"><strong>${esc(a.nombre)}</strong><span>${esc(a.correo)}</span></div>
+              <button type="button" role="menuitem" data-menu-cuenta>${icono('user', { tam: 18 })}Mi cuenta</button>
               <button type="button" role="menuitem" data-salir>${icono('log-out', { tam: 18 })}Cerrar sesión</button>
             </div>
           </div>
@@ -182,7 +184,11 @@ function alClicMarco(e) {
     if (abierto) lista.querySelector('[role=menuitem]').focus();
     return;
   }
-  if (lista && !lista.hidden && !t.closest('.perfil-menu__lista')) { lista.hidden = true; raiz.querySelector('[data-perfil]').setAttribute('aria-expanded', 'false'); }
+  if (lista && !lista.hidden && (!t.closest('.perfil-menu__lista') || t.closest('[data-menu-cuenta]'))) {
+    lista.hidden = true;
+    raiz.querySelector('[data-perfil]').setAttribute('aria-expanded', 'false');
+  }
+  if (t.closest('[data-menu-cuenta]')) abrirMiCuenta();
   if (t.closest('[data-salir]')) salir();
 }
 

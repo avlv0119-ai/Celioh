@@ -265,7 +265,14 @@ En iPhone, Celioh. es una PWA instalada en la pantalla de inicio. Si alguien la 
 
 ## 8. Pasar a producción
 
-1. Crea tu empresa real con su administrador (por SSH, desde `public_html/api`):
+**Opción A: usar la empresa DEMO como la tuya** (no requiere SSH). Las contraseñas y PIN de prueba están publicados en este README, así que haz los pasos 1 a 3 **antes** de cargar a tu gente:
+1. **Mi cuenta** (menú de tu nombre, arriba a la derecha): pon tu correo real y una contraseña nueva.
+2. **Colaboradores:** da de baja a Ana, Bruno, Carla y Diego (DEMO) con **Más → Dar de baja**.
+3. **Configuración → Empresa:** escribe el nombre y el código de tu empresa (por ejemplo `asinmex`). El código anterior sigue funcionando para no dejar fuera a nadie.
+4. **Configuración → Administradores del Hub:** agrega a las demás personas de RH, cada una con su propio correo.
+5. Ajusta o quita las sedes y horarios DEMO, y retira el aviso de bienvenida en **Avisos**.
+
+**Opción B: crear una empresa nueva** con su administrador (por SSH, desde `public_html/api`):
    ```bash
    php tools/crear_empresa.php --codigo=miempresa --nombre="Mi Empresa S.A. de C.V." --correo=rh@miempresa.com --admin="Nombre de RH" --clave="Una-Contraseña-Larga"
    ```
@@ -274,7 +281,7 @@ En iPhone, Celioh. es una PWA instalada en la pantalla de inicio. Si alguien la 
    ```sql
    UPDATE organizaciones SET activo = 0 WHERE codigo = 'demo';
    ```
-4. Comparte con tus colaboradores el link `https://avlv0119-ai.github.io/Celioh/?empresa=miempresa`, o el APK.
+4. Comparte con tus colaboradores el link que aparece en **Configuración → Empresa** (por ejemplo `https://celioh.tu-dominio.com/?empresa=miempresa`; ya trae el código), o el APK.
 
 ¿Un PIN olvidado? En **Hub → Colaboradores → Editar** escribe un PIN nuevo; eso también desbloquea la cuenta. ¿Cambió de teléfono? Usa **Más → Restablecer Face ID / huella**.
 
@@ -438,6 +445,18 @@ La puntualidad, las horas esperadas, el estado de hoy en el Hub y «Mi horario»
   - **Retirar**: deja de verse en los teléfonos y se conservan las lecturas.
   - Todo queda en Auditoría.
 - **Avisos automáticos:** cuando RH ajusta, anula o agrega una checada, el colaborador recibe un aviso con el cambio y el motivo. Se ven en la pestaña «Automáticos».
+
+### Empresa y administradores
+- **Código de empresa** (Configuración → Empresa): es lo que tus colaboradores escriben al iniciar sesión.
+  - Solo minúsculas, números o guion, y no puede repetirse con otra empresa.
+  - Al cambiarlo, el anterior se sigue aceptando: así no se quedan fuera los teléfonos que renuevan su sesión ni los links viejos. Cada teléfono guarda el código nuevo la siguiente vez que abre la app con internet.
+- **Administradores del Hub** (Configuración): todos tienen acceso completo a la empresa y cada quien entra con su correo.
+  - Al crear uno, el Hub muestra sus datos de acceso para copiarlos; la contraseña no se vuelve a mostrar.
+  - **Editar** permite poner una contraseña nueva, lo que cierra sus sesiones abiertas.
+  - **Desactivar** le quita el acceso de inmediato y conserva su historial. No puedes desactivarte a ti mismo.
+  - Si alguien se bloquea por intentos fallidos, aparece **Desbloquear**.
+- **Mi cuenta** (menú de tu nombre): cambia tu nombre, correo o contraseña. Para cambiar el correo o la contraseña pide la actual, y cierra tus otras sesiones.
+- Todo queda en **Auditoría** (sin contraseñas).
 
 ### Multiempresa
 - Cada tabla lleva `organizacion_id` y la API filtra siempre por la empresa del token, nunca por un parámetro del navegador.

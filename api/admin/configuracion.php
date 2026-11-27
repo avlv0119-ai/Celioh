@@ -2,7 +2,10 @@
 /**
  * Configuración de la empresa: corte de nómina, recordatorio, tolerancias y biometría.
  * GET → { configuracion, organizacion, servidor: { push, webauthn } }
- * PUT { corte_dia, corte_hora, recordatorio_hora, tolerancia_reloj_min, precision_max_m, biometria, nombre, zona_horaria }
+ * PUT { corte_dia, corte_hora, recordatorio_hora, tolerancia_reloj_min, precision_max_m, biometria, nombre, codigo, zona_horaria }
+ *
+ * codigo: el que escriben los colaboradores al iniciar sesión (2 a 30 letras
+ * minúsculas, números o guion). El anterior se sigue aceptando en el login.
  */
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/webpush.php';
@@ -70,14 +73,43 @@ if ($hora >= $corte) {
     fallar('El recordatorio debe ser antes de la hora del corte.', 422, ['campo' => 'recordatorio_hora']);
 }
 
+// Código de login: se valida antes de guardar nada
+$codigoNuevo = null;
+if (isset($d['codigo'])) {
+    $codigo = strtolower(trim((string) $d['codigo']));
+    if (!preg_match(CODIGO_EMPRESA, $codigo)) {
+        fallar('El código debe tener de 2 a 30 letras minúsculas, números o guion (sin espacios ni acentos).', 422, ['campo' => 'codigo']);
+    }
+    if ($codigo !== $antes['organizacion']['codigo']) {
+        if (valor('SELECT 1 FROM organizaciones WHERE codigo = ? AND id <> ?', [$codigo, $org])) {
+            fallar('Ese código ya lo usa otra empresa. Elige otro.', 409, ['campo' => 'codigo']);
+        }
+        $codigoNuevo = $codigo;
+    }
+}
+$nombre = isset($d['nombre']) ? texto($d, 'nombre', 150, true) : null;
+if (isset($d['zona_horaria']) && !in_array($d['zona_horaria'], DateTimeZone::listIdentifiers(), true)) {
+    fallar('Zona horaria inválida.', 422, ['campo' => 'zona_horaria']);
+}
+
 foreach ($cambios as $k => $v) {
     guardar_config($org, $k, $v);
 }
-if (isset($d['nombre'])) {
-    q('UPDATE organizaciones SET nombre = ? WHERE id = ?', [texto($d, 'nombre', 150, true), $org]);
+if ($nombre !== null) {
+    q('UPDATE organizaciones SET nombre = ? WHERE id = ?', [$nombre, $org]);
+}
+if ($codigoNuevo !== null) {
+    $actual = $antes['organizacion']['codigo'];
+    q('UPDATE organizaciones SET codigo = ? WHERE id = ?', [$codigoNuevo, $org]);
+    // El código anterior sigue entrando (sesiones que se renuevan, links viejos)
+    $previos = array_filter(explode(',', (string) (config_org($org)['codigos_anteriores'] ?? '')));
+    $previos = array_values(array_diff(array_unique(array_merge($previos, [$actual])), [$codigoNuevo]));
+    while (strlen(implode(',', $previos)) > 255) {
+        array_shift($previos);
+    }
+    guardar_config($org, 'codigos_anteriores', implode(',', $previos));
 }
 if (isset($d['zona_horaria'])) {
-    if (!in_array($d['zona_horaria'], DateTimeZone::listIdentifiers(), true)) fallar('Zona horaria inválida.', 422, ['campo' => 'zona_horaria']);
     q('UPDATE organizaciones SET zona_horaria = ? WHERE id = ?', [$d['zona_horaria'], $org]);
 }
 

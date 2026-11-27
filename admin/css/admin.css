@@ -293,6 +293,13 @@ textarea.campo__input { resize: vertical; min-height: 88px; font-weight: 500; }
 .campo--error .campo__input { border-color: var(--err-fg); box-shadow: 0 0 0 4px var(--err-bg); }
 .campo--linea .campo__input { min-width: 200px; }
 .campo__con-ico { position: relative; display: block; }
+.campo__con-boton { display: flex; align-items: center; gap: var(--s-2); }
+.campo__con-boton .campo__input { flex: 1; min-width: 0; }
+.btn--chico { min-height: 36px; padding: 0 var(--s-3); font-size: var(--fs-sm); }
+.link-app { display: flex; align-items: flex-start; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink-2); }
+.link-app .ico { flex: none; margin-top: 2px; }
+.link-app a { word-break: break-all; }
+.acceso dd { word-break: break-all; }
 .campo__con-ico .ico { position: absolute; left: 12px; top: 13px; color: var(--ink-3); }
 .campo__con-ico .campo__input { padding-left: 38px; }
 .campo__error { color: var(--err-fg); font-weight: 600; font-size: var(--fs-sm); }

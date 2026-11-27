@@ -15,12 +15,13 @@ $pin = (string) ($d['pin'] ?? '');
 
 $generico = 'Empresa, número de empleado o PIN incorrectos.';
 
-$emp = fila(
+$orgId = org_por_codigo($empresa); // también acepta el código anterior si la empresa lo cambió
+$emp = $orgId ? fila(
     'SELECT e.*, o.codigo AS org_codigo, o.nombre AS org_nombre, o.zona_horaria AS org_zona
        FROM empleados e JOIN organizaciones o ON o.id = e.organizacion_id
-      WHERE o.codigo = ? AND o.activo = 1 AND e.numero_empleado = ?',
-    [$empresa, $numero]
-);
+      WHERE o.id = ? AND o.activo = 1 AND e.numero_empleado = ?',
+    [$orgId, $numero]
+) : null;
 
 if (!$emp) {
     demora_login();

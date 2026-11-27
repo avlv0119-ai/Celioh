@@ -368,6 +368,77 @@ test('aislamiento: un admin de otra empresa no ve ni toca datos ajenos', { skip:
   assert.equal(cruzado.status, 401);
 });
 
+test('empresa: cambiar el código de login; el anterior sigue entrando', async () => {
+  const conf = (cuerpo) => llamar('admin/configuracion.php', { metodo: 'PUT', token: admin, cuerpo });
+  const malo = await conf({ codigo: 'Con Espacio' });
+  assert.equal(malo.status, 422);
+  assert.equal(malo.datos.campo, 'codigo');
+  if (process.env.CELIOH_CONFIG) {
+    const choque = await conf({ codigo: `otra-${sufijo}` });
+    assert.equal(choque.status, 409, 'no puede usar el código de otra empresa');
+  }
+  const nuevo = `asin-${sufijo}`;
+  const r = await conf({ codigo: nuevo.toUpperCase(), nombre: 'Asinmex (PRUEBA)' });
+  assert.equal(r.status, 200, JSON.stringify(r.datos));
+  assert.equal(r.datos.organizacion.codigo, nuevo);
+  const login = (empresa) => llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa, numero: '2001', pin: '3456' } });
+  const conNuevo = await login(nuevo);
+  assert.equal(conNuevo.status, 200);
+  assert.equal(conNuevo.datos.perfil.organizacion.codigo, nuevo, 'el teléfono aprende el código nuevo');
+  assert.equal((await login('demo')).status, 200, 'el código anterior sigue entrando');
+  assert.equal((await llamar('admin/sesion.php', { token: admin })).datos.admin.organizacion.codigo, nuevo);
+  // Regresar a «demo»: el que se quitó también queda como anterior
+  assert.equal((await conf({ codigo: 'demo', nombre: 'Celioh Demo S.A. de C.V.' })).status, 200);
+  assert.equal((await login(nuevo)).status, 200);
+  assert.equal((await login('no-existe')).status, 401);
+});
+
+test('administradores: alta, mi cuenta, desactivar y reactivar', async () => {
+  const alta = (cuerpo) => llamar('admin/administradores.php', { metodo: 'POST', token: admin, cuerpo });
+  const base = { nombre: 'RH Dos (PRUEBA)', correo: `RH2-${sufijo}@Celioh.demo`, password: 'ClaveSegura1' };
+  assert.equal((await alta({ ...base, password: '123' })).datos.campo, 'password');
+  assert.equal((await alta({ ...base, correo: 'no-es-correo' })).datos.campo, 'correo');
+  assert.equal((await alta({ ...base, correo: 'admin@celioh.demo' })).status, 409);
+  const r = await alta(base);
+  assert.equal(r.status, 201, JSON.stringify(r.datos));
+  const id = r.datos.administrador.id;
+  const correo = `rh2-${sufijo}@celioh.demo`;
+  assert.equal(r.datos.administrador.correo, correo);
+  const entrar = (password) => llamar('admin/sesion.php', { metodo: 'POST', cuerpo: { correo, password } });
+  const s2 = await entrar('ClaveSegura1');
+  assert.equal(s2.status, 200);
+  const token2 = s2.datos.token;
+  const lista = (await llamar('admin/administradores.php', { token: admin })).datos.administradores;
+  assert.ok(lista.find((a) => a.id === id && !a.yo));
+  assert.ok(lista.find((a) => a.correo === 'admin@celioh.demo' && a.yo && a.ultimo_acceso_ms > 0));
+  assert.ok(!JSON.stringify(lista).includes('password'), 'nunca se exponen contraseñas');
+
+  // Mi cuenta: cambiar la contraseña pide la actual
+  const editar = (tk, cuerpo) => llamar(`admin/administradores.php?id=${id}`, { metodo: 'PUT', token: tk, cuerpo });
+  assert.equal((await editar(token2, { password: 'OtraClave22' })).datos.campo, 'password_actual');
+  assert.equal((await editar(token2, { password: 'OtraClave22', password_actual: 'mal' })).datos.campo, 'password_actual');
+  assert.equal((await editar(token2, { password: 'OtraClave22', password_actual: 'ClaveSegura1' })).status, 200);
+  assert.equal((await llamar('admin/sesion.php', { token: token2 })).status, 200, 'la sesión actual sigue abierta');
+  assert.equal((await entrar('ClaveSegura1')).status, 401);
+  assert.equal((await entrar('OtraClave22')).status, 200);
+  assert.equal((await editar(token2, { activo: false })).status, 422, 'no puede desactivarse a sí mismo');
+
+  // Otro administrador lo desactiva: pierde el acceso al momento
+  assert.equal((await editar(admin, { activo: false })).status, 200);
+  assert.ok([401, 403].includes((await llamar('admin/empleados.php', { token: token2 })).status));
+  assert.equal((await entrar('OtraClave22')).status, 401);
+  assert.equal((await editar(admin, { activo: true })).status, 200);
+  assert.equal((await entrar('OtraClave22')).status, 200);
+
+  // Restablecer su contraseña desde otra cuenta no pide la actual
+  assert.equal((await editar(admin, { password: 'Temporal123' })).status, 200);
+  assert.equal((await entrar('Temporal123')).status, 200);
+  const aud = (await llamar('admin/auditoria.php?entidad=administrador', { token: admin })).datos;
+  const texto = JSON.stringify(aud);
+  assert.ok(texto.includes('administrador.crear') && texto.includes('administrador.desactivar'), 'queda en auditoría');
+  assert.ok(!texto.includes('Temporal123') && !texto.includes('$2y$'), 'sin contraseñas en auditoría');
+});
+
 test('push: suscripción del empleado', async () => {
   const e = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero: '2001', pin: '3456' } });
   const ecdh = crypto.createECDH('prime256v1');

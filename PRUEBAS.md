@@ -129,6 +129,18 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] **Exportar Excel.** **Esperado:** sale con tus columnas y se puede volver a importar sin errores.
 - [ ] En la app, **Perfil**. **Esperado:** se ven el puesto, la unidad y la fecha de ingreso, **pero no** el salario, NSS, RFC ni CURP.
 
+### Empresa y administradores
+- [ ] **Configuración → Empresa:** cambia el código (por ejemplo `asinmex`). **Esperado:**
+  - Pide confirmar.
+  - El link para colaboradores se actualiza y abre la app con el código ya escrito.
+  - Un colaborador entra con el código nuevo; el anterior también sigue entrando.
+- [ ] Intenta el código de otra empresa o uno con espacios. **Esperado:** no lo permite y dice por qué.
+- [ ] **Administradores del Hub → Nuevo administrador** con «Generar». **Esperado:** muestra correo, contraseña y dirección para copiar; esa persona entra al Hub.
+- [ ] Con esa persona, **Mi cuenta → Cambiar contraseña**. **Esperado:** pide la contraseña actual; después entra solo con la nueva.
+- [ ] **Desactivar** a esa persona. **Esperado:** su sesión abierta deja de funcionar y ya no puede entrar; al **Reactivar**, sí.
+- [ ] Intenta desactivarte a ti. **Esperado:** no hay botón para hacerlo.
+- [ ] **Auditoría** muestra el alta, la desactivación y el cambio de código, sin contraseñas.
+
 ### Accesibilidad
 - [ ] Navega el Hub solo con el teclado (Tab, Enter, Escape). **Esperado:** el foco siempre es visible y Escape cierra los diálogos, incluso con el foco en el mapa.
 - [ ] Activa **Reducir movimiento** en el teléfono. **Esperado:** las flechas animadas y las transiciones se detienen.
@@ -140,13 +152,14 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 
 | Prueba | Resultado |
 |---|---|
-| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (39 casos) | ✅ 39/39 |
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (41 casos) | ✅ 41/41 |
 | `pruebas/ficha.e2e.cjs`: horario por día, importación de un Excel con tus columnas (título arriba, fechas de Excel, ceros perdidos, +52, errores), PIN, ficha, exportación | ✅ |
 | Cifrado Web Push (aes128gcm) y firma VAPID, descifrado con Node | ✅ |
 | Push en lote en paralelo (curl_multi) a un receptor de prueba, descifrado con Node | ✅ |
 | Runner de Android simulado en Node contra la API: envía la cola y notifica avisos nuevos sin repetirlos | ✅ |
 | `pruebas/app.e2e.cjs`: en línea, sin red, recarga sin red, reenvío al volver la señal, fuera de radio, avisos (destacado, «Enterado», aviso nuevo al volver la señal, lectura sin señal), PIN incorrecto, pantalla de instalación en iPhone | ✅ |
 | `pruebas/hub.e2e.cjs`: login, KPIs, tooltip, filtros, ajuste auditado, Excel, alta, mapa, avisos, auditoría, vista móvil | ✅ |
+| `pruebas/cuentas.e2e.cjs`: cambio de código con confirmación y link, la app entra con el código nuevo, alta de administrador con contraseña generada y copiar, correo repetido, «Mi cuenta» pide la actual, desactivar/reactivar, auditoría | ✅ |
 | `pruebas/sin-sede.e2e.cjs`: importar con UNIDADES que no son sedes, avisos en Inicio y Colaboradores, alta sin sede, bloqueo en la app, «Asignar sede» por unidad y la app ya checa | ✅ |
 | Compilación del APK de depuración (Capacitor 8 + background runner + plugins) | ✅ `app-debug.apk` |
 
