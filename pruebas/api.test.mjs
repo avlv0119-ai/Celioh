@@ -215,7 +215,7 @@ test('biometría WebAuthn: registro y firma de checada verificada sin internet',
   assert.equal(reg.status, 200, JSON.stringify(reg.datos));
 
   const firmar = (c, clave = privateKey) => {
-    const reto = b64url(sha256(`celioh|${c.uuid}|${c.tipo}|${c.ts_ms}`));
+    const reto = b64url(Buffer.from(`celioh|${c.uuid}|${c.tipo}|${c.ts_ms}`));
     const client = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: reto, origin: ORIGEN }));
     const auth = Buffer.concat([rpHash, Buffer.from([0x05]), Buffer.from([0, 0, 0, 1])]);
     const firma = crypto.sign('sha256', Buffer.concat([auth, sha256(client)]), clave);

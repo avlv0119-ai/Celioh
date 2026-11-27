@@ -54,7 +54,7 @@
 
   /* Estados (siempre con ícono + etiqueta) */
   --ok-fg: #2F567A;     --ok-bg: #E1ECF5;       /* confirmado */
-  --late-fg: #80631C;   --late-bg: #ECE7B3;     /* retardo / fuera de radio */
+  --late-fg: #7A5E1A;   --late-bg: #ECE7B3;     /* retardo / fuera de radio (#80631C oscurecido para 4.5:1) */
   --pend-fg: #5D529A;   --pend-bg: #E8E5F8;     /* pendiente / fuera de corte */
   --err-fg: #A33F47;    --err-bg: #F9E4E5;      /* incidencia / error / sospechosa */
   --off-fg: #44505C;    --off-bg: #ECE9DC;      /* sin conexión */
@@ -107,11 +107,12 @@
   --tap: 48px;
 
   /* Cielo de la tarjeta hero (cambia con la hora de la sede) */
-  --sky-dia: linear-gradient(160deg, #7FA8CF 0%, #5B8CBB 45%, #4B7FAE 100%);
+  /* Día y noche llevan texto claro (≥ 4.5:1); amanecer y atardecer, texto ink. */
+  --sky-dia: linear-gradient(165deg, #477AA8 0%, #416F9C 55%, #3A6894 100%);
   --sky-amanecer: linear-gradient(165deg, #C9C6EE 0%, #D8D3E6 45%, #ECE7B3 100%);
   --sky-atardecer: linear-gradient(165deg, #9FA2DC 0%, #B7B4E8 45%, #D9A78B 100%);
   --sky-noche: linear-gradient(165deg, #2F567A 0%, #263F5A 55%, #1F2A35 100%);
-  --sky-neutral: linear-gradient(160deg, #8DB0D2 0%, #6B95C0 100%);
+  --sky-neutral: linear-gradient(165deg, #477AA8 0%, #3A6894 100%);
 }
 
 /* Utilidades compartidas mínimas */

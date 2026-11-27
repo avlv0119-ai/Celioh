@@ -1,0 +1,544 @@
+// Celioh. Mobile — controlador principal.
+
+import { icono } from './iconos.js';
+import { esc, aviso, abrirHoja, cerrarHoja, hayHoja, fmtHora, fmtFechaLarga, partesHora, fmtDiaMes, fechaLocal, sumarDias } from './ui.js';
+import { kvGet, kvSet, checadasDesde, contarPendientes, limpiarAntiguas, borrarSesionLocal, persistir, vaciarChecadas } from './db.js';
+import { api, usarToken } from './api.js';
+import { iniciarReloj, desfaseConocido } from './reloj.js';
+import { sincronizar } from './sync.js';
+import { estadoActual, unirEventos, TIPOS } from './jornada.js';
+import { obtenerClima } from './clima.js';
+import { ubicacionRapida } from './geo.js';
+import * as bio from './biometria.js';
+import * as push from './push.js';
+import { debeInstalar, esNativo } from './plataforma.js';
+import { iniciarNativo } from './nativo.js';
+import { checar, estaOcupado } from './checar.js';
+import {
+  marco, vistaInicio, vistaJornada, vistaHistorial, vistaPerfil, vistaLogin, vistaInstalar,
+  estadoRegistro, rangoPeriodo, capitalizar,
+} from './vistas.js';
+
+const raiz = document.getElementById('app');
+let LOGO = '';
+
+// Estado de la app
+const E = {
+  perfil: null,
+  sesion: null,
+  tz: 'America/Monterrey',
+  vista: 'inicio',
+  enLinea: navigator.onLine,
+  pendientes: 0,
+  sincronizando: false,
+  sesionVencida: false,
+  ultimaSync: null,
+  desfaseReloj: 0,
+  locales: [],
+  servidor: [],
+  eventos: [],
+  eventosHistorial: [],
+  jornada: null,
+  clima: null,
+  periodo: 'semana',
+  cargandoHistorial: false,
+  historialCubre: true,
+  biometria: null,
+  bioDisponible: false,
+  pushSoportado: push.soportado(),
+  push: 'inactivo',
+  checando: false,
+  opcionesBio: null,
+};
+
+// ------------------------------------------------------------------ arranque
+async function iniciar() {
+  LOGO = await cargarLogo();
+
+  if (debeInstalar()) {
+    raiz.innerHTML = vistaInstalar(LOGO);
+    return; // en Safari sin instalar no se puede checar
+  }
+
+  registrarServiceWorker();
+  await iniciarReloj();
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('empresa')) await kvSet('empresa', params.get('empresa').toLowerCase());
+
+  E.sesion = await kvGet('sesion');
+  E.perfil = await kvGet('perfil');
+  if (!E.sesion || !E.perfil) {
+    return mostrarLogin();
+  }
+  await entrar();
+  if (params.has('sincronizar')) sincronizarAhora('notificacion');
+}
+
+async function cargarLogo() {
+  try {
+    const r = await fetch('img/logo.svg');
+    const t = await r.text();
+    return t.replace('<svg ', '<svg aria-hidden="true" focusable="false" ');
+  } catch {
+    return '<span class="logo-texto">Celioh.</span>';
+  }
+}
+
+function registrarServiceWorker() {
+  if (esNativo || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.tipo === 'sincronizado') refrescar();
+    if (e.data && e.data.tipo === 'sincronizar') sincronizarAhora('notificacion');
+  });
+}
+
+async function entrar() {
+  usarToken(E.sesion.token);
+  E.tz = E.perfil.zona_horaria || 'America/Monterrey';
+  E.sesionVencida = !!E.sesion.vencida;
+  E.servidor = ((await kvGet('historial')) || {}).checadas || [];
+  E.biometria = await kvGet('biometria');
+  E.ultimaSync = await kvGet('ultima_sync_ms');
+  await recargarLocales();
+  render();
+
+  escucharEventos();
+  iniciarNativo({ alRecuperarRed: () => alCambiarRed(true) });
+  bio.disponible().then((d) => { E.bioDisponible = d; if (E.vista === 'perfil') render(); });
+  push.estado().then((p) => { E.push = p; });
+  limpiarAntiguas().catch(() => {});
+
+  // Al abrir: sincronizar y refrescar datos del servidor
+  sincronizarAhora('apertura');
+  refrescarPerfil();
+  cargarHistorial(35);
+  actualizarClima();
+  setInterval(tic, 1000);
+  setInterval(() => { if (E.pendientes > 0 && navigator.onLine && !E.sesionVencida) sincronizarAhora('reintento'); }, 60000);
+  setInterval(() => { if (!hayHoja()) render(); }, 30000);
+}
+
+function escucharEventos() {
+  self.addEventListener('online', () => alCambiarRed(true));
+  self.addEventListener('offline', () => alCambiarRed(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      sincronizarAhora('visible');
+      refrescar();
+    }
+  });
+  self.addEventListener('celioh:sync', async (e) => {
+    const r = e.detail;
+    E.sincronizando = false;
+    if (r.error === 'sesion_vencida') E.sesionVencida = true;
+    if (r.error === 'sin_red') E.enLinea = false;
+    else if (!r.error) { E.enLinea = true; E.ultimaSync = Date.now(); }
+    E.desfaseReloj = desfaseConocido();
+    if (r.enviadas > 0 && r.motivo !== 'checada') {
+      aviso(`${r.enviadas} ${r.enviadas === 1 ? 'checada enviada' : 'checadas enviadas'}.`, 'ok');
+      cargarHistorial(35);
+    }
+    if (r.rechazadas > 0) aviso('Una checada no se pudo registrar. Revisa tu historial.', 'error', 6000);
+    await refrescar();
+  });
+  self.addEventListener('celioh:hoja-cerrada', () => { if (E.perfil) render(); });
+  raiz.addEventListener('click', alClic);
+  raiz.addEventListener('submit', alEnviar);
+}
+
+async function alCambiarRed(enLinea) {
+  E.enLinea = enLinea;
+  render();
+  if (enLinea) {
+    sincronizarAhora('online');
+    cargarHistorial(35);
+    actualizarClima();
+  }
+}
+
+function sincronizarAhora(motivo) {
+  E.sincronizando = true;
+  renderBanners();
+  return sincronizar(motivo);
+}
+
+async function recargarLocales() {
+  E.locales = await checadasDesde(Date.now() - 62 * 86400000);
+  E.pendientes = await contarPendientes();
+  calcular();
+}
+
+function calcular() {
+  const servidor = E.servidor;
+  const todos = unirEventos(E.locales, servidor);
+  E.eventosHistorial = todos;
+  E.eventos = todos.filter((e) => !e.anulada && Date.now() - e.ms < 3 * 86400000);
+  E.jornada = estadoActual(E.eventos, Date.now(), E.tz, E.perfil.horario);
+}
+
+async function refrescar() {
+  await recargarLocales();
+  if (!hayHoja()) render();
+  else renderBanners();
+}
+
+async function refrescarPerfil() {
+  try {
+    const r = await api('empleado/perfil.php');
+    E.perfil = r.perfil;
+    E.tz = r.perfil.zona_horaria;
+    await kvSet('perfil', r.perfil);
+    await kvSet('sesion', { ...E.sesion, expira_ms: r.expira_ms });
+    E.desfaseReloj = desfaseConocido();
+    // Si la credencial biométrica se borró en el servidor (p. ej. RH la restableció), se apaga aquí también
+    if (E.biometria && E.biometria.tipo === 'web' && !r.perfil.webauthn.credenciales.includes(E.biometria.credencial_id)) {
+      await bio.desactivar();
+      E.biometria = null;
+    }
+    calcular();
+    if (!hayHoja()) render();
+  } catch (e) {
+    if (e.sesionVencida) { E.sesionVencida = true; await kvSet('sesion', { ...E.sesion, vencida: true }); render(); }
+  }
+}
+
+async function cargarHistorial(dias, desde, hasta) {
+  if (!navigator.onLine) { E.historialCubre = false; return; }
+  const hoy = fechaLocal(Date.now(), E.tz);
+  desde = desde || sumarDias(hoy, -dias);
+  hasta = hasta || hoy;
+  E.cargandoHistorial = E.vista === 'historial';
+  try {
+    const r = await api(`empleado/historial.php?desde=${desde}&hasta=${hasta}`);
+    const previo = (await kvGet('historial')) || { checadas: [] };
+    const mapa = new Map(previo.checadas.map((c) => [c.uuid, c]));
+    // Lo que el servidor manda para el rango reemplaza a lo guardado de ese rango
+    for (const [k, c] of mapa) if (c.fecha_local >= desde && c.fecha_local <= hasta) mapa.delete(k);
+    for (const c of r.checadas) mapa.set(c.uuid, c);
+    const lista = [...mapa.values()].filter((c) => c.ocurrida_ms > Date.now() - 100 * 86400000);
+    await kvSet('historial', { checadas: lista, ms: Date.now() });
+    E.servidor = lista;
+    E.historialCubre = true;
+  } catch (e) {
+    E.historialCubre = false;
+    if (e.sesionVencida) E.sesionVencida = true;
+  }
+  E.cargandoHistorial = false;
+  calcular();
+  if (!hayHoja()) render();
+}
+
+async function actualizarClima() {
+  let lat = E.perfil.sede && E.perfil.sede.latitud;
+  let lng = E.perfil.sede && E.perfil.sede.longitud;
+  if (lat == null) {
+    const u = (await kvGet('ultima_ubicacion')) || (await ubicacionRapida());
+    if (u) ({ lat, lng } = u);
+  }
+  const c = await obtenerClima(lat, lng);
+  E.clima = c;
+  if (E.vista === 'inicio' && !hayHoja()) render();
+}
+
+// ------------------------------------------------------------------ render
+function render() {
+  if (!E.perfil) return;
+  calcular();
+  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E) };
+  const scroll = window.scrollY;
+  raiz.innerHTML = marco(E, vistas[E.vista]());
+  window.scrollTo(0, scroll);
+}
+
+function renderBanners() {
+  const cont = raiz.querySelector('.avisos-fijos');
+  if (!cont) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = marco(E, '');
+  cont.innerHTML = tmp.querySelector('.avisos-fijos').innerHTML;
+}
+
+function tic() {
+  const ahora = Date.now();
+  const h = partesHora(ahora, E.tz);
+  const set = (sel, v) => { const el = raiz.querySelector(sel); if (el && el.textContent !== v) el.textContent = v; };
+  set('[data-reloj="hm"]', h.hm);
+  set('[data-reloj="periodo"]', h.periodo);
+  set('[data-reloj="fecha"]', fmtDiaMes(ahora, E.tz));
+}
+
+function ir(vista) {
+  if (E.vista === vista) return;
+  E.vista = vista;
+  render();
+  window.scrollTo(0, 0);
+  const v = document.getElementById('vista');
+  if (v) v.focus({ preventScroll: true });
+  if (vista === 'historial') asegurarHistorial();
+  if (vista === 'perfil') prepararPerfil();
+}
+
+async function asegurarHistorial() {
+  const [desde, hasta] = rangoPeriodo(E.periodo, E.tz);
+  const hoy = fechaLocal(Date.now(), E.tz);
+  if (desde < sumarDias(hoy, -35)) await cargarHistorial(0, desde, hasta);
+}
+
+async function prepararPerfil() {
+  E.push = await push.estado();
+  E.bioDisponible = await bio.disponible();
+  if (!E.biometria && E.bioDisponible && E.enLinea && !esNativo) {
+    try { E.opcionesBio = await bio.prepararRegistro(); } catch { E.opcionesBio = null; }
+  }
+  if (E.vista === 'perfil' && !hayHoja()) render();
+}
+
+// ------------------------------------------------------------------ acciones
+function alClic(e) {
+  const b = e.target.closest('button, [data-ir]');
+  if (!b) return;
+  if (b.dataset.ir) return ir(b.dataset.ir);
+  if (b.dataset.checar) return iniciarChecada(b.dataset.checar);
+  if (b.dataset.periodo) { E.periodo = b.dataset.periodo; render(); asegurarHistorial(); return; }
+  if (b.dataset.detalle) return mostrarDetalle(b.dataset.detalle);
+  switch (b.dataset.accion) {
+    case 'sincronizar': return sincronizarManual();
+    case 'renovar-sesion': return renovarSesion();
+    case 'biometria': return alternarBiometria();
+    case 'push': return alternarPush();
+    case 'cerrar-sesion': return cerrarSesion();
+    default:
+  }
+}
+
+function iniciarChecada(tipo) {
+  if (estaOcupado()) return;
+  // Evitar dobles registros por toques repetidos
+  const ultima = [...E.eventos].reverse().find((ev) => ev.tipo === tipo);
+  if (ultima && Date.now() - ultima.ms < 3 * 60000) {
+    const h = abrirHoja(`
+      <div class="resultado resultado--pend">
+        <div class="resultado__icono">${icono('alerta', { tam: 32 })}</div>
+        <h2>Ya registraste ${esc(TIPOS[tipo].etiqueta.toLowerCase())}</h2>
+        <p>Fue a las ${esc(fmtHora(ultima.ms, E.tz))}. ¿Seguro que quieres registrarla otra vez?</p>
+        <div class="botones botones--columna">
+          <button type="button" class="btn btn--terciario" data-accion="cerrar-hoja" autofocus>No, cancelar</button>
+          <button type="button" class="btn btn--secundario" data-confirmar="1">Sí, registrar de nuevo</button>
+        </div>
+      </div>`, { etiqueta: 'Confirmar registro' });
+    h.el.querySelector('[data-confirmar]').addEventListener('click', () => { cerrarHoja(); ejecutarChecada(tipo); });
+    return;
+  }
+  ejecutarChecada(tipo);
+}
+
+function ejecutarChecada(tipo) {
+  E.checando = true;
+  checar(tipo, {
+    perfil: E.perfil,
+    biometria: E.biometria,
+    tz: E.tz,
+    alTerminar: async () => {
+      E.checando = false;
+      await refrescar();
+      cargarHistorial(2);
+    },
+  });
+}
+
+async function sincronizarManual() {
+  if (E.sesionVencida) return renovarSesion();
+  const r = await sincronizarAhora('manual');
+  if (r.error === 'sin_red') aviso('Sin conexión. Se enviará cuando tengas señal.', 'pend');
+  else if (r.error === 'servidor') aviso(r.mensaje || 'El servidor no respondió.', 'error');
+  else if (!r.error && r.enviadas === 0) aviso('Todo está al día.', 'ok');
+}
+
+function mostrarDetalle(uuid) {
+  const ev = E.eventosHistorial.find((x) => x.uuid === uuid);
+  if (!ev) return;
+  const s = ev.servidor;
+  const l = ev.local;
+  const st = estadoRegistro(ev);
+  const explica = {
+    'Pendiente de envío': 'Está guardada en tu teléfono. Se enviará sola cuando tengas internet.',
+    'Confirmada': 'El servidor recibió y guardó este registro.',
+    'En revisión': 'Se recibió, pero Recursos Humanos la revisará (por ejemplo, por la hora del teléfono).',
+    'Fuera de radio': 'Se recibió, pero la ubicación quedó fuera de tu zona de trabajo.',
+    'Fuera de corte': 'Llegó después del corte de nómina. Conserva su fecha y hora original.',
+    'Corregida': 'Recursos Humanos ajustó este registro. El original se conserva.',
+    'Anulada': 'Recursos Humanos dejó este registro sin efecto. El original se conserva.',
+    'Agregada por RH': 'Recursos Humanos agregó este registro.',
+    'No se pudo registrar': (l && l.error) || 'El servidor no aceptó este registro.',
+  }[st.texto] || '';
+  const ver = { biometria_web: 'Face ID / huella', biometria_nativa: 'Huella o rostro', pin: 'PIN', ninguna: 'Sesión' };
+  abrirHoja(`
+    <div class="detalle">
+      <h2>${esc(TIPOS[ev.tipo].etiqueta)}</h2>
+      <p class="detalle__hora num">${esc(fmtHora(ev.ms, E.tz))}</p>
+      <p>${esc(capitalizar(fmtFechaLarga(ev.ms, E.tz)))}</p>
+      <span class="badge badge--${st.clase}">${icono(st.icono)}${esc(st.texto)}</span>
+      <p class="texto">${esc(explica)}</p>
+      <dl class="datos">
+        ${s && s.ocurrida_original_ms !== s.ocurrida_ms ? `<div><dt>Hora original</dt><dd class="num">${esc(fmtHora(s.ocurrida_original_ms, E.tz))}</dd></div>` : ''}
+        ${s && s.correccion ? `<div><dt>Motivo del ajuste</dt><dd>${esc(s.correccion.motivo)}</dd></div>` : ''}
+        ${l && l.precision != null ? `<div><dt>Precisión GPS</dt><dd class="num">±${Math.round(l.precision)} m</dd></div>` : ''}
+        ${l && l.distancia_m != null ? `<div><dt>Distancia a la sede</dt><dd class="num">${l.distancia_m} m</dd></div>` : ''}
+        ${l ? `<div><dt>Verificación</dt><dd>${esc(ver[l.verificacion] || '—')}</dd></div>` : ''}
+      </dl>
+      <p class="ayuda">¿Algo no está bien? Pide una corrección a tu administrador.</p>
+      <button type="button" class="btn btn--primario btn--ancho" data-accion="cerrar-hoja">Cerrar</button>
+    </div>`, { etiqueta: 'Detalle del registro' });
+}
+
+async function alternarBiometria() {
+  try {
+    if (E.biometria) {
+      await bio.desactivar();
+      E.biometria = null;
+      aviso('Face ID / huella desactivado.', 'info');
+    } else {
+      if (!esNativo && !E.opcionesBio) {
+        aviso(E.enLinea ? 'Preparando… toca de nuevo en un momento.' : 'Necesitas internet para activar la biometría.', 'pend');
+        prepararPerfil();
+        return;
+      }
+      await bio.registrar(E.perfil.empleado.id, E.opcionesBio);
+      E.opcionesBio = null;
+      E.biometria = await kvGet('biometria');
+      aviso('Listo: confirmarás tu identidad con tu rostro o huella al checar.', 'ok');
+    }
+  } catch (e) {
+    E.opcionesBio = null;
+    if (e.name !== 'NotAllowedError') aviso(e.message || 'No se pudo activar la biometría.', 'error', 6000);
+    prepararPerfil();
+  }
+  render();
+}
+
+async function alternarPush() {
+  try {
+    if (E.push === 'activo') {
+      await push.desactivar();
+      aviso('Recordatorios desactivados.', 'info');
+    } else {
+      await push.activar(E.perfil.push.vapid_publica);
+      aviso('Te avisaremos el día del corte si tienes checadas sin enviar.', 'ok');
+    }
+  } catch (e) {
+    aviso(e.message || 'No se pudieron activar las notificaciones.', 'error', 6000);
+  }
+  E.push = await push.estado();
+  render();
+}
+
+function renovarSesion() {
+  const h = abrirHoja(`
+    <form class="detalle" data-form="renovar" novalidate>
+      <h2>Ingresa tu PIN</h2>
+      <p class="texto">Tu sesión venció. Con tu PIN se renueva y se envían tus checadas guardadas.</p>
+      <label class="campo">
+        <span class="campo__etiqueta">PIN</span>
+        <input class="campo__input campo__input--pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required autofocus>
+      </label>
+      <p class="campo__error" role="alert"></p>
+      <button type="submit" class="btn btn--primario btn--ancho">Continuar</button>
+    </form>`, { etiqueta: 'Renovar sesión' });
+  h.el.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = e.target.pin.value;
+    const err = e.target.querySelector('.campo__error');
+    try {
+      const r = await api('empleado/login.php', {
+        metodo: 'POST', token: null,
+        cuerpo: { empresa: await kvGet('empresa'), numero: await kvGet('numero'), pin },
+      });
+      if (r.perfil.empleado.id !== E.perfil.empleado.id) throw new Error('Ese PIN pertenece a otra cuenta.');
+      await guardarSesion(r, pin);
+      cerrarHoja();
+      aviso('Sesión renovada. Enviando tus checadas…', 'ok');
+      sincronizarAhora('renovada');
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+  });
+}
+
+async function guardarSesion(r, pin) {
+  E.sesion = { token: r.token, expira_ms: r.expira_ms, empleado_id: r.perfil.empleado.id };
+  E.perfil = r.perfil;
+  E.tz = r.perfil.zona_horaria;
+  E.sesionVencida = false;
+  usarToken(r.token);
+  await kvSet('sesion', E.sesion);
+  await kvSet('perfil', r.perfil);
+  await bio.guardarPinLocal(pin);
+}
+
+async function cerrarSesion() {
+  if (E.pendientes > 0) {
+    abrirHoja(`
+      <div class="resultado resultado--error">
+        <div class="resultado__icono">${icono('cloud-upload', { tam: 32 })}</div>
+        <h2>Aún tienes checadas sin enviar</h2>
+        <p>Conéctate a internet y espera a que se envíen antes de cerrar sesión, o se perderían.</p>
+        <button type="button" class="btn btn--primario btn--ancho" data-accion="cerrar-hoja">Entendido</button>
+      </div>`, { etiqueta: 'No se puede cerrar sesión' });
+    return;
+  }
+  const h = abrirHoja(`
+    <div class="detalle">
+      <h2>¿Cerrar sesión?</h2>
+      <p class="texto">Para volver a entrar necesitarás internet, tu número de empleado y tu PIN.</p>
+      <div class="botones botones--columna">
+        <button type="button" class="btn btn--peligro" data-confirmar="1">Cerrar sesión</button>
+        <button type="button" class="btn btn--terciario" data-accion="cerrar-hoja" autofocus>Cancelar</button>
+      </div>
+    </div>`, { etiqueta: 'Cerrar sesión' });
+  h.el.querySelector('[data-confirmar]').addEventListener('click', async () => {
+    try { await api('empleado/perfil.php', { metodo: 'POST', cuerpo: { accion: 'cerrar_sesion' }, timeout: 5000 }); } catch { /* sin red */ }
+    try { await push.desactivar(); } catch { /* */ }
+    await borrarSesionLocal();
+    await vaciarChecadas();
+    location.replace(location.pathname);
+  });
+}
+
+// ------------------------------------------------------------------ login
+async function mostrarLogin(datos = {}) {
+  const empresa = datos.empresa ?? ((await kvGet('empresa')) || self.CELIOH.EMPRESA || '');
+  const numero = datos.numero ?? ((await kvGet('numero')) || '');
+  raiz.innerHTML = vistaLogin({ empresa, numero, error: datos.error, cargando: datos.cargando, enLinea: navigator.onLine }, LOGO);
+  const form = raiz.querySelector('form');
+  const vacio = [...form.querySelectorAll('input')].find((i) => !i.value);
+  if (vacio && !datos.cargando) vacio.focus();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const d = { empresa: String(f.get('empresa')).trim().toLowerCase(), numero: String(f.get('numero')).trim(), pin: String(f.get('pin')) };
+    if (!d.empresa || !d.numero || !/^\d{4,6}$/.test(d.pin)) {
+      return mostrarLogin({ ...d, error: 'Escribe el código de empresa, tu número y un PIN de 4 a 6 dígitos.' });
+    }
+    mostrarLogin({ ...d, cargando: true });
+    try {
+      const r = await api('empleado/login.php', { metodo: 'POST', token: null, cuerpo: d });
+      await kvSet('empresa', d.empresa);
+      await kvSet('numero', d.numero);
+      await guardarSesion(r, d.pin);
+      await persistir();
+      await entrar();
+    } catch (ex) {
+      mostrarLogin({ ...d, error: ex.sinRed ? 'Sin conexión. Necesitas internet para iniciar sesión la primera vez.' : ex.message });
+    }
+  }, { once: true });
+  self.addEventListener('online', () => { if (!E.perfil) mostrarLogin(); }, { once: true });
+}
+
+function alEnviar() { /* los formularios manejan su propio submit */ }
+
+iniciar().catch((e) => {
+  console.error(e);
+  raiz.innerHTML = `<main class="instalar"><h1>No se pudo iniciar Celioh.</h1><p>${esc(e.message)}</p></main>`;
+});

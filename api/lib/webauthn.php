@@ -5,9 +5,10 @@
  * Registro: el teléfono crea una llave dentro de su chip seguro, protegida con
  * su biometría. El servidor guarda solo la llave pública.
  *
- * Checada: el reto se calcula a partir de los datos de la checada
- *   reto = SHA-256("celioh|<uuid>|<tipo>|<ts_ms>")
- * así la firma funciona sin internet y el servidor la verifica al sincronizar.
+ * Checada: el reto son los bytes del texto "celioh|<uuid>|<tipo>|<ts_ms>".
+ * Así la firma funciona sin internet, queda atada a esa checada exacta y el
+ * servidor la verifica al sincronizar. (Sin hash en el teléfono: Safari exige
+ * pedir Face ID directo desde el toque, sin operaciones asíncronas antes.)
  */
 declare(strict_types=1);
 
@@ -24,7 +25,7 @@ function webauthn_origen_valido(string $origen): bool
 
 function reto_checada(string $uuid, string $tipo, int $tsMs): string
 {
-    return b64url_encode(hash('sha256', "celioh|{$uuid}|{$tipo}|{$tsMs}", true));
+    return b64url_encode("celioh|{$uuid}|{$tipo}|{$tsMs}");
 }
 
 function der_a_pem(string $der): string
