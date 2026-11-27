@@ -15,6 +15,7 @@ return [
     ],
 
     // Orígenes que pueden llamar a la API (CORS). Sin "/" al final.
+    // Si la app y la API están en el mismo subdominio no hace falta agregarlo.
     //   - GitHub Pages:   https://TU-USUARIO.github.io
     //   - App Android:    https://localhost  (Capacitor)
     //   - Pruebas locales: http://localhost:8080
@@ -32,11 +33,12 @@ return [
     ],
 
     // Face ID / huella en la PWA (WebAuthn).
-    //   rp_id   = dominio donde vive la app, sin https:// ni ruta.
-    //   origenes = URL de origen exacta de la app.
+    //   Déjalo vacío si la app y la API están en el mismo subdominio (se detecta solo).
+    //   Si la app vive en otro dominio (p. ej. GitHub Pages), escríbelo:
+    //     'rp_id' => 'avlv0119-ai.github.io', 'origenes' => ['https://avlv0119-ai.github.io']
     'webauthn' => [
-        'rp_id'    => 'avlv0119-ai.github.io',
-        'origenes' => ['https://avlv0119-ai.github.io'],
+        'rp_id'    => '',
+        'origenes' => [],
     ],
 
     // Duración de sesiones

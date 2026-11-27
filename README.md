@@ -4,10 +4,17 @@
 
 | Pieza | Qué es | Dónde vive |
 |---|---|---|
-| **Celioh. Mobile** (`app/www`) | PWA en HTML, CSS y JavaScript vanilla, sin build | GitHub Pages (iPhone y Android) y dentro del APK |
+| **Celioh. Mobile** (`app/www`) | PWA en HTML, CSS y JavaScript vanilla, sin build | Tu subdominio de Hostinger (o GitHub Pages) y dentro del APK |
 | **App Android** (`app/`) | La misma PWA empaquetada con Capacitor 8 | APK que instalas en los teléfonos |
 | **API** (`api/`) | PHP 8 sin frameworks + MySQL | Hostinger (hosting compartido) |
-| **Hub** (`admin/`) | Panel web del administrador | GitHub Pages, en `/admin` |
+| **Hub** (`admin/`) | Panel web del administrador | Mismo lugar que la app, en `/admin` |
+
+**Forma recomendada:** todo en la carpeta de un subdominio de Hostinger (por ejemplo `celioh.tu-dominio.com`):
+- App: `https://celioh.tu-dominio.com/`
+- Hub: `https://celioh.tu-dominio.com/admin/`
+- API: `https://celioh.tu-dominio.com/api/`
+
+Así la app encuentra la API sola, no hay que configurar CORS ni Face ID, y no dependes de GitHub Pages. Ver la [sección 2](#2-subir-todo-a-hostinger).
 
 **Avisos:** RH puede mandar comunicados a todo el equipo, a una sede, a un departamento o a personas específicas. Llegan a la bandeja de la app aunque el colaborador esté sin señal, pueden pedir confirmación de «Enterado» y el Hub muestra quién los leyó. Ver la [sección 10](#avisos-y-notificaciones).
 
@@ -43,9 +50,9 @@ Celioh/
 ## Índice
 
 1. [Datos de prueba](#1-datos-de-prueba)
-2. [Subir la API a Hostinger](#2-subir-la-api-a-hostinger)
+2. [Subir todo a Hostinger](#2-subir-todo-a-hostinger)
 3. [Generar las llaves VAPID (notificaciones)](#3-generar-las-llaves-vapid)
-4. [Configurar la app y activar GitHub Pages](#4-configurar-la-app-y-activar-github-pages)
+4. [(Opcional) Publicar también en GitHub Pages](#4-opcional-publicar-también-en-github-pages)
 5. [Configurar el cron del corte de nómina](#5-configurar-el-cron-del-corte-de-nómina)
 6. [Generar el APK de Android con Capacitor](#6-generar-el-apk-de-android)
 7. [Instalar en iPhone](#7-instalar-en-iphone)
@@ -75,42 +82,47 @@ Las sedes DEMO están en Monterrey. Para probar «dentro del radio» desde otra 
 
 ---
 
-## 2. Subir la API a Hostinger
+## 2. Subir todo a Hostinger
 
 Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en los planes compartidos).
 
-### 2.1 Crear la base de datos
-1. Entra a **hPanel → Bases de datos → Bases de datos MySQL**.
-2. Crea la base y su usuario. Anota los **cuatro** datos: nombre de la base (`u123456789_celioh`), usuario, contraseña y host (casi siempre `localhost`).
-3. Abre **phpMyAdmin**, elige la base nueva, ve a **Importar**, sube `api/schema.sql` y pulsa **Continuar**.
+### 2.1 Base de datos
+1. En **hPanel → Bases de datos → Bases de datos MySQL**, crea la base y su usuario. Anota los **cuatro** datos: nombre de la base (`u123456789_celioh`), usuario, contraseña y host (casi siempre `localhost`).
+2. En **phpMyAdmin**, elige la base, ve a **Importar** y sube `api/schema.sql`.
 
 > **¿Ya habías importado `schema.sql` antes de que existieran los avisos?** Importa también `api/migraciones/001_avisos.sql`, que solo agrega las tablas nuevas. Si importas el esquema por primera vez, no hace falta.
 
-### 2.2 Subir los archivos
-1. En **hPanel → Sitios web → Administrador de archivos**, abre `public_html` del dominio que usarás (por ejemplo `tu-dominio.com`).
-2. Crea la carpeta `api` y sube **todo el contenido** de la carpeta `api/` del repositorio. Incluye los `.htaccess`: si el administrador oculta los archivos que empiezan con punto, actívalos en su configuración.
-   - Por FTP/SFTP (FileZilla) es igual: copia `api/` dentro de `public_html/`.
-3. En **hPanel → Avanzado → Configuración de PHP**, elige **PHP 8.2** o mayor. Las extensiones `pdo_mysql`, `openssl`, `curl` y `mbstring` ya vienen activas.
+### 2.2 Subdominio con SSL
+1. En **hPanel → Dominios → Subdominios**, crea el subdominio (por ejemplo `celioh`) con su carpeta (por ejemplo `Celioh`).
+2. En **hPanel → Seguridad → SSL**, comprueba que el subdominio tenga **SSL activo**. Sin HTTPS no funcionan el GPS, el modo sin internet ni las notificaciones.
+3. En **hPanel → Avanzado → Configuración de PHP**, elige **PHP 8.2** o mayor.
 
-### 2.3 Crear `config.php`
-1. Dentro de `public_html/api/`, duplica `config.example.php` y nómbralo **`config.php`**.
-2. Edítalo:
-   ```php
-   'db' => ['host' => 'localhost', 'nombre' => 'u123456789_celioh', 'usuario' => 'u123456789_celioh', 'clave' => 'TU-CLAVE'],
-   'cors_origenes' => ['https://avlv0119-ai.github.io', 'https://localhost'],
-   'webauthn' => ['rp_id' => 'avlv0119-ai.github.io', 'origenes' => ['https://avlv0119-ai.github.io']],
-   ```
-   - `cors_origenes`: el dominio de GitHub Pages **sin** la ruta `/Celioh` y `https://localhost` (es el origen de la app Android).
-   - `webauthn`: el mismo dominio de GitHub Pages. Si algún día mueves la app a tu propio dominio, cambia ambos.
-3. `config.php` contiene secretos: **nunca** lo subas a GitHub (ya está en `.gitignore`).
+### 2.3 Subir los archivos a la carpeta del subdominio
+La carpeta debe quedar así:
+```
+Celioh/                  ← carpeta del subdominio
+├── index.html, sw.js, config.js, manifest.webmanifest, .htaccess
+├── css/  js/  fonts/  img/  vendor/
+├── admin/               ← Hub
+└── api/                 ← API (con su config.php)
+```
+- Copia el **contenido** de `app/www/` (sin `runners/`), la carpeta `admin/` y la carpeta `api/`.
+- Lo más fácil: sube un ZIP con eso y usa **Extraer** en el Administrador de archivos. Extraer conserva los `.htaccess`, que son indispensables. Si usas FTP, activa la opción de mostrar archivos ocultos.
+- No cambies nada en `config.js`: con `API_URL: ''` la app usa sola la carpeta `api/` del mismo sitio.
 
-### 2.4 Comprobar
-Abre `https://tu-dominio.com/api/hora.php`. Debe responder algo como `{"ok":true,"version":"1.0.0","servidor_ms":…}`.
-Abre también `https://tu-dominio.com/api/config.php`: debe dar **403 Forbidden**, lo que confirma que el `.htaccess` protege los secretos.
+### 2.4 Crear `api/config.php`
+1. Dentro de `api/`, duplica `config.example.php` y nómbralo **`config.php`**.
+2. Llena la sección `db` con tus cuatro datos.
+3. Deja `webauthn` vacío: Face ID / huella toma el subdominio solo.
+4. En `cors_origenes` basta con `https://localhost` (la app Android).
+5. `config.php` contiene secretos: **nunca** lo subas a GitHub (ya está en `.gitignore`).
+
+### 2.5 Comprobar
+- `https://celioh.tu-dominio.com/api/hora.php` debe responder `{"ok":true,"version":"1.0.0","servidor_ms":…}`.
+- `https://celioh.tu-dominio.com/api/config.php` debe dar **403 Forbidden**, lo que confirma que el `.htaccess` protege los secretos.
+- `https://celioh.tu-dominio.com/admin/` debe abrir el Hub. Entra con `admin@celioh.demo` / `Celioh2026!`; si entra, la base y la API están bien conectadas.
 
 > Si la app dice «Inicia sesión para continuar» aunque el PIN sea correcto, el servidor no está pasando el encabezado `Authorization`. Revisa que `api/.htaccess` se haya subido.
-
----
 
 ## 3. Generar las llaves VAPID
 
@@ -136,28 +148,20 @@ Para comprobar, ve a **Hub → Configuración → Notificaciones y servidor**: d
 
 ---
 
-## 4. Configurar la app y activar GitHub Pages
+## 4. (Opcional) Publicar también en GitHub Pages
 
-### 4.1 Apuntar la app a tu API
-Edita **`app/www/config.js`** y pon la dirección de tu API, sin `/` al final:
-```js
-API_URL: 'https://tu-dominio.com/api',
-EMPRESA: 'demo',   // opcional: el código de empresa ya aparece escrito en el login
-```
-El Hub usa este mismo archivo, así que la URL se configura en un solo lugar. Cada vez que cambies archivos de la app, sube `VERSION` en `app/www/sw.js` (por ejemplo `celioh-1.0.1`) para que los teléfonos descarguen la versión nueva.
+Si ya subiste todo al subdominio (sección 2), **puedes saltarte esta sección**. GitHub Pages solo sirve si quieres la app en `https://avlv0119-ai.github.io/Celioh/` con la API en Hostinger.
 
-### 4.2 Activar GitHub Pages
-1. Une la rama de trabajo a `main` (abre un pull request y haz *merge*). El workflow `.github/workflows/pages.yml` publica cada vez que cambia `main`.
-2. En GitHub ve a **Settings → Pages** y, en **Build and deployment → Source**, elige **GitHub Actions**.
-3. En **Actions** espera a que termine «Publicar en GitHub Pages» (también puedes lanzarlo a mano con *Run workflow*).
-4. Las direcciones quedan así (la ruta distingue mayúsculas):
-   - App: **https://avlv0119-ai.github.io/Celioh/**
-   - Hub: **https://avlv0119-ai.github.io/Celioh/admin/**
-   - Link para tus colaboradores con la empresa ya escrita: `https://avlv0119-ai.github.io/Celioh/?empresa=demo`
+1. **Dirección de la API:** en GitHub ve a **Settings → Secrets and variables → Actions → Variables** y crea `CELIOH_API_URL` con la dirección completa de tu API (`https://celioh.tu-dominio.com/api`). El workflow la escribe en `config.js` al publicar.
+2. **Ajustes en `api/config.php`:**
+   ```php
+   'cors_origenes' => ['https://avlv0119-ai.github.io', 'https://localhost'],
+   'webauthn' => ['rp_id' => 'avlv0119-ai.github.io', 'origenes' => ['https://avlv0119-ai.github.io']],
+   ```
+   Face ID solo funciona en el dominio donde se activó: si usas los dos sitios, cada colaborador lo activa en el que use.
+3. **Publicar:** une la rama a `main` y en **Settings → Pages → Source** elige **GitHub Actions**.
 
-El workflow publica solo `app/www` y `admin/`; la carpeta `api/` nunca se publica en Pages.
-
----
+Cada vez que cambies archivos de la app, sube `VERSION` en `app/www/sw.js` para que los teléfonos descarguen la versión nueva.
 
 ## 5. Configurar el cron del corte de nómina
 
@@ -167,9 +171,9 @@ El día del corte (por defecto jueves), desde la hora del recordatorio (16:00) y
 2. Elige **Personalizado**, con frecuencia **cada 15 minutos** (`*/15 * * * *`).
 3. En el comando escribe:
    ```
-   /usr/bin/php /home/uXXXXXXXXX/domains/tu-dominio.com/public_html/api/cron/recordatorio_corte.php
+   /usr/bin/php /home/uXXXXXXXXX/domains/tu-dominio.com/public_html/Celioh/api/cron/recordatorio_corte.php
    ```
-   Cambia `uXXXXXXXXX` por tu usuario (aparece en la ruta del Administrador de archivos) y el dominio por el tuyo.
+   Usa la ruta real de tu carpeta. En el Administrador de archivos, entra a `api/cron/` y copia la ruta que aparece arriba; empieza con `/home/u…`.
 4. Guarda. El script calcula la hora en la zona de cada empresa, así que no importa la zona horaria del servidor de Hostinger.
 
 Para probarlo por SSH sin esperar al jueves:
@@ -189,6 +193,8 @@ La app Android es la misma carpeta `app/www`; no hay build de JavaScript.
 ### 6.1 Requisitos (una vez)
 - **Node.js 20 o mayor**.
 - **Android Studio** (trae el SDK de Android y Java 21).
+
+**Antes de compilar**, escribe en `app/www/config.js` la dirección completa de tu API (`API_URL: 'https://celioh.tu-dominio.com/api'`). Dentro del APK la app no está en tu subdominio, así que no puede adivinarla.
 
 ### 6.2 Crear el proyecto Android (una vez)
 ```bash

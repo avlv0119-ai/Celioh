@@ -12,14 +12,22 @@
  */
 declare(strict_types=1);
 
+/** Dominio de la app para Face ID / huella. Vacío en config.php = el mismo host de la API. */
 function webauthn_rp_id(): string
 {
-    return (string) cfg('webauthn.rp_id', '');
+    $rp = (string) cfg('webauthn.rp_id', '');
+    if ($rp === '' && !empty($_SERVER['HTTP_HOST'])) {
+        $rp = strtolower(preg_replace('/:\d+$/', '', (string) $_SERVER['HTTP_HOST']));
+    }
+    return $rp;
 }
 
 function webauthn_origen_valido(string $origen): bool
 {
     $permitidos = array_map(fn($o) => rtrim((string) $o, '/'), (array) cfg('webauthn.origenes', []));
+    if (!$permitidos && webauthn_rp_id() !== '') {
+        $permitidos = ['https://' . webauthn_rp_id()];
+    }
     return in_array(rtrim($origen, '/'), $permitidos, true);
 }
 

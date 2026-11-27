@@ -32,8 +32,16 @@ jobs:
           mkdir -p _site
           cp -r app/www/. _site/
           cp -r admin _site/admin
-          rm -rf _site/runners        # el runner solo se usa dentro de la app Android
+          rm -rf _site/runners _site/.htaccess   # el runner es solo de Android; .htaccess es solo de Hostinger
           touch _site/.nojekyll
+          # En Pages la API no está en el mismo sitio: se toma de la variable del repositorio
+          # Settings → Secrets and variables → Actions → Variables → CELIOH_API_URL
+          if [ -n "${{ vars.CELIOH_API_URL }}" ]; then
+            sed -i "s#API_URL: ''#API_URL: '${{ vars.CELIOH_API_URL }}'#" _site/config.js
+            grep -n "API_URL:" _site/config.js
+          else
+            echo "::warning::Falta la variable CELIOH_API_URL: la app en Pages no sabrá dónde está la API."
+          fi
           echo "Archivos publicados:" && find _site -maxdepth 2 | sort
 
       - uses: actions/configure-pages@v5

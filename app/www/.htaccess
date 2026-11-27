@@ -1,0 +1,22 @@
+# Celioh. — raíz del sitio en Hostinger (app + Hub + api/)
+Options -Indexes
+DirectoryIndex index.html
+
+# HTTPS obligatorio: sin él no funcionan el GPS, el modo sin internet ni las notificaciones
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+AddType application/manifest+json .webmanifest
+AddType application/javascript .js .mjs
+AddType font/woff2 .woff2
+
+# Que los teléfonos siempre revisen si hay una versión nueva de la app
+<IfModule mod_headers.c>
+  <FilesMatch "^(sw\.js|config\.js|index\.html|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
