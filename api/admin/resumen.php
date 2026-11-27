@@ -205,6 +205,9 @@ responder([
     'hoy' => ['estados' => $hoyEstados, 'colaboradores' => count($empleados), 'lista' => $listaHoy],
     'por_revisar' => array_map(fn($v) => (int) $v, $revisar ?: []),
     'sincronizacion' => ['sin_sincronizar_hoy' => $sinSync],
+    'sin_sede' => (int) valor(
+        "SELECT COUNT(*) FROM empleados WHERE organizacion_id = ? AND activo = 1 AND modalidad = 'sitio' AND sede_id IS NULL", [$org]
+    ),
     'corte' => info_corte($conf, $tzNombre),
     'recientes' => array_map(fn($r) => formatear_checada($r, true), $recientes),
 ]);

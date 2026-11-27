@@ -63,10 +63,12 @@ test('horarios: turno nocturno que cruza medianoche', async () => {
 });
 
 test('colaboradores: alta, validaciones y edición', async () => {
+  // De sitio sin sede: se guarda, pero con advertencia (no podrá checar hasta tener sede)
   const sinSede = await llamar('admin/empleados.php', {
-    metodo: 'POST', token: admin, cuerpo: { numero: `T${sufijo}`, nombre: 'Prueba', modalidad: 'sitio', pin: '1111' },
+    metodo: 'POST', token: admin, cuerpo: { numero: `W${sufijo}`, nombre: 'Prueba', modalidad: 'sitio', pin: '1111' },
   });
-  assert.equal(sinSede.status, 422);
+  assert.equal(sinSede.status, 201);
+  assert.match(sinSede.datos.advertencia, /sede/);
   const pinCorto = await llamar('admin/empleados.php', {
     metodo: 'POST', token: admin, cuerpo: { numero: `T${sufijo}`, nombre: 'Prueba', modalidad: 'home_office', pin: '12' },
   });
@@ -225,6 +227,57 @@ test('importar Excel: simula, reporta errores por fila y crea con PIN', async ()
   assert.equal(ana.unidad, 'Corporativo', 'las celdas vacías no borran datos');
   const imp = (await llamar(`admin/empleados.php?q=I${sufijo}`, { token: admin })).datos.empleados[0];
   assert.equal(imp.salario_periodo, 'diario');
+});
+
+test('sitio sin sede: se guarda con advertencia, no puede quedar dentro de radio y se asigna en bloque', async () => {
+  // Alta manual sin sede
+  const alta = await llamar('admin/empleados.php', {
+    metodo: 'POST', token: admin, cuerpo: { numero: `S${sufijo}`, nombre: 'Sin Sede Manual (PRUEBA)', modalidad: 'sitio', pin: '4321' },
+  });
+  assert.equal(alta.status, 201, JSON.stringify(alta.datos));
+  assert.match(alta.datos.advertencia, /no podrá checar/);
+
+  // Importación: UNIDAD que no es sede
+  const filas = [
+    { numero: `U${sufijo}`, nombre: 'Sin Sede Importado (PRUEBA)', unidad: 'Sucursal Norte' },
+    { numero: `V${sufijo}`, nombre: 'Otro Sin Sede (PRUEBA)', unidad: 'Sucursal Norte' },
+  ];
+  const opciones = { modalidad: 'sitio', sede_por_unidad: true };
+  const sim = await llamar('admin/empleados_importar.php', { metodo: 'POST', token: admin, cuerpo: { simular: true, filas, opciones } });
+  assert.deepEqual([sim.datos.crear, sim.datos.errores, sim.datos.sin_sede], [2, 0, 2], JSON.stringify(sim.datos));
+  assert.deepEqual(sim.datos.unidades_sin_sede, [{ unidad: 'Sucursal Norte', colaboradores: 2 }]);
+  assert.match(sim.datos.resultados[0].advertencias[0], /Sin sede/);
+  const real = await llamar('admin/empleados_importar.php', { metodo: 'POST', token: admin, cuerpo: { simular: false, filas, opciones } });
+  assert.equal(real.datos.pines.length, 2);
+
+  // Puede entrar a la app, pero sin sede; si checa por fuera de la app queda «fuera de radio»
+  const { numero, pin } = real.datos.pines[0];
+  const login = await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero, pin } });
+  assert.equal(login.status, 200);
+  assert.equal(login.datos.perfil.sede, null);
+  const ahora = Date.now();
+  const sync = await llamar('empleado/sincronizar.php', {
+    metodo: 'POST', token: login.datos.token,
+    cuerpo: { dispositivo_ms: ahora, checadas: [{ uuid: crypto.randomUUID(), tipo: 'entrada', ts_ms: ahora, lat: 25.6694, lng: -100.3097, precision: 10 }] },
+  });
+  assert.equal(sync.status, 200, JSON.stringify(sync.datos));
+  assert.equal(sync.datos.resultados[0].banderas.fuera_radio, true);
+
+  // Resumen del Hub los cuenta
+  const resumen = await llamar('admin/resumen.php', { token: admin });
+  assert.ok(resumen.datos.sin_sede >= 3, `sin_sede = ${resumen.datos.sin_sede}`);
+
+  // Asignar sede a los 3 de un jalón
+  const lista = (await llamar(`admin/empleados.php?q=PRUEBA`, { token: admin })).datos.empleados
+    .filter((e) => e.modalidad === 'sitio' && !e.sede_id);
+  assert.ok(lista.length >= 3);
+  const malo = await llamar('admin/empleados.php', { metodo: 'POST', token: admin, cuerpo: { accion: 'asignar_sede', ids: lista.map((e) => e.id) } });
+  assert.equal(malo.status, 422);
+  const asig = await llamar('admin/empleados.php', { metodo: 'POST', token: admin, cuerpo: { accion: 'asignar_sede', ids: lista.map((e) => e.id), sede_id: 1 } });
+  assert.equal(asig.status, 200, JSON.stringify(asig.datos));
+  assert.equal(asig.datos.actualizados, lista.length);
+  const perfil = await llamar('empleado/perfil.php', { token: login.datos.token });
+  assert.equal(perfil.datos.perfil?.sede?.id ?? perfil.datos.sede?.id, 1, 'el teléfono recibe su sede nueva');
 });
 
 let avisoId;

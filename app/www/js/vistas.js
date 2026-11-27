@@ -87,6 +87,13 @@ function banners(E) {
         <button type="button" class="banner__btn" data-accion="renovar-sesion"><span>Ingresar PIN</span></button>
       </div>`;
   }
+  if (E.perfil && E.perfil.empleado && E.perfil.empleado.modalidad === 'sitio' && !E.perfil.sede) {
+    html += `
+      <div class="banner banner--sol" role="status">
+        ${icono('map-pin', { tam: 22 })}
+        <p>Aún no tienes sede asignada. Pide a RH que te la asigne para poder checar.</p>
+      </div>`;
+  }
   if (Math.abs(E.desfaseReloj) > 5 * 60000) {
     html += `
       <div class="banner banner--sol" role="status">
@@ -175,7 +182,8 @@ function tarjetaCielo(E, ahora) {
   const { tz, perfil, clima } = E;
   const momento = momentoDelDia(minutosLocal(ahora, tz));
   const h = partesHora(ahora, tz);
-  const lugar = perfil.sede ? (perfil.sede.ciudad || perfil.sede.nombre) : 'Home office';
+  const lugar = perfil.sede ? (perfil.sede.ciudad || perfil.sede.nombre)
+    : perfil.empleado && perfil.empleado.modalidad === 'sitio' ? 'Sin sede asignada' : 'Home office';
   return `
     <section class="cielo cielo--${momento}" aria-label="Hora y clima">
       <div class="cielo__info">
@@ -240,7 +248,7 @@ function sumaHorasHoy(E, hoy) {
 
 function puntualidad(E, hoy) {
   const h = E.perfil.horario;
-  if (!h) return { etiqueta: 'Horario', valor: 'Sin horario asignado', icono: 'calendar' };
+  if (!h) return { etiqueta: 'Horario', valor: 'Sin asignar', icono: 'calendar' };
   const j = E.jornada.jornadas.find((x) => evaluarEntrada(x.inicio_ms, E.tz, h).fecha === hoy) || (E.jornada.jornada && E.jornada.jornada.abierta ? E.jornada.jornada : null);
   if (!j) return { etiqueta: 'Llegada a tiempo', valor: '—', icono: 'circle-check' };
   const ev = evaluarEntrada(j.inicio_ms, E.tz, h);

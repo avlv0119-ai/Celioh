@@ -10,6 +10,8 @@ const ACCIONES = {
   'empleado.desbloquear': 'Desbloqueo de colaborador',
   'empleado.restablecer_biometria': 'Restablecimiento de biometría',
   'empleado.cerrar_sesiones': 'Cierre de sesiones de colaborador',
+  'empleado.asignar_sede': 'Sede asignada a varios colaboradores',
+  'empleado.importar': 'Importación de colaboradores (Excel)',
   'checada.ajustar': 'Ajuste de checada',
   'checada.anular': 'Anulación de checada',
   'checada.agregar': 'Checada agregada manualmente',

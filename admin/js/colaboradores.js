@@ -37,7 +37,7 @@ const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '
 const PERIODOS = { mensual: 'Mensual', quincenal: 'Quincenal', semanal: 'Semanal', diario: 'Diario' };
 
 export async function montar(cont, params) {
-  const f = { q: params.q || '', bajas: params.bajas === '1', horario: params.horario || '' };
+  const f = { q: params.q || '', bajas: params.bajas === '1', horario: params.horario || '', sede: params.sede || '' };
   cont.innerHTML = `
     <div class="pagina-cab">
       <div><h1>Colaboradores</h1><p>Ficha completa, modalidad, sede con geocerca, horario y PIN de cada persona.</p></div>
@@ -53,28 +53,53 @@ export async function montar(cont, params) {
       <label class="campo"><span class="campo__etiqueta">Horario</span>
         <select class="campo__input" name="horario"><option value="">Todos</option><option value="sin" ${f.horario === 'sin' ? 'selected' : ''}>Sin horario</option>
           ${catalogos.horarios.map((h) => `<option value="${h.id}" ${String(h.id) === f.horario ? 'selected' : ''}>${esc(h.nombre)}</option>`).join('')}</select></label>
+      <label class="campo"><span class="campo__etiqueta">Sede</span>
+        <select class="campo__input" name="sede"><option value="">Todas</option><option value="sin" ${f.sede === 'sin' ? 'selected' : ''}>De sitio sin sede</option>
+          ${catalogos.sedes.map((s) => `<option value="${s.id}" ${String(s.id) === f.sede ? 'selected' : ''}>${esc(s.nombre)}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" name="bajas" ${f.bajas ? 'checked' : ''}><span>Mostrar dados de baja</span></label>
     </div>
+    <div data-sin-sede hidden></div>
     <section class="tarjeta tarjeta--tabla" data-tabla>${cargando()}</section>`;
 
   const tabla = cont.querySelector('[data-tabla]');
+  const barra = cont.querySelector('[data-sin-sede]');
   let lista = [];
 
-  const filtrados = () => lista.filter((e) => !f.horario || (f.horario === 'sin' ? !e.horario_id : String(e.horario_id) === f.horario));
+  // De sitio y sin sede: está guardado, pero la app no lo deja checar
+  const sinSede = (e) => e.activo && e.modalidad === 'sitio' && !e.sede_id;
+  const filtrados = () => lista.filter((e) => (!f.horario || (f.horario === 'sin' ? !e.horario_id : String(e.horario_id) === f.horario))
+    && (!f.sede || (f.sede === 'sin' ? sinSede(e) : String(e.sede_id) === f.sede)));
+  const actualizarUrl = () => {
+    const q = { ...(f.q ? { q: f.q } : {}), ...(f.bajas ? { bajas: 1 } : {}), ...(f.horario ? { horario: f.horario } : {}), ...(f.sede ? { sede: f.sede } : {}) };
+    history.replaceState(null, '', `#/colaboradores?${new URLSearchParams(q)}`);
+  };
 
   async function cargar() {
     const q = { ...(f.q ? { q: f.q } : {}), ...(f.bajas ? { bajas: 1 } : {}) };
-    history.replaceState(null, '', `#/colaboradores?${new URLSearchParams({ ...q, ...(f.horario ? { horario: f.horario } : {}) })}`);
+    actualizarUrl();
     try {
       lista = (await api(`admin/empleados.php?${new URLSearchParams(q)}`)).empleados;
       pintar();
     } catch (e) { tabla.innerHTML = errorEstado(e.message); }
   }
 
+  function pintarBarra() {
+    const n = lista.filter(sinSede).length;
+    barra.hidden = !n;
+    barra.innerHTML = n ? `
+      <p class="nota nota--err nota--accion" role="status">${icono('triangulo', { tam: 18 })}
+        <span><strong>${fmtNum(n)} ${n === 1 ? 'colaborador de sitio no tiene' : 'colaboradores de sitio no tienen'} sede</strong>
+          y no ${n === 1 ? 'puede' : 'pueden'} checar hasta que se la asignes.</span>
+        ${f.sede !== 'sin' ? '<button type="button" class="btn-chip" data-ver-sin-sede>Ver quiénes</button>' : ''}
+        <button type="button" class="btn-chip" data-asignar-sede>${icono('map-pin', { tam: 16 })}Asignar sede</button>
+      </p>` : '';
+  }
+
   function pintar() {
+    pintarBarra();
     const ls = filtrados();
     if (!ls.length) {
-      tabla.innerHTML = vacio(f.q || f.horario ? 'Nadie coincide con la búsqueda.' : 'Aún no hay colaboradores. Agrega el primero o importa tu Excel.', 'users');
+      tabla.innerHTML = vacio(f.q || f.horario || f.sede ? 'Nadie coincide con la búsqueda.' : 'Aún no hay colaboradores. Agrega el primero o importa tu Excel.', 'users');
       return;
     }
     tabla.innerHTML = `
@@ -86,7 +111,8 @@ export async function montar(cont, params) {
           <tr class="${e.activo ? '' : 'fila--anulada'}">
             <td><div class="persona"><span class="avatar avatar--chico">${esc(iniciales(e.nombre))}</span>
               <span><strong>${esc(e.nombre)}</strong><span class="sub">No. ${esc(e.numero_empleado)}${e.puesto ? ` · ${esc(e.puesto)}` : ''}</span></span></div></td>
-            <td>${e.unidad ? esc(e.unidad) : '<span class="sub">—</span>'}${e.sede_nombre && e.sede_nombre !== e.unidad ? `<span class="sub">${icono('map-pin', { tam: 12 })} ${esc(e.sede_nombre)}</span>` : ''}</td>
+            <td>${e.unidad ? esc(e.unidad) : '<span class="sub">—</span>'}${e.sede_nombre && e.sede_nombre !== e.unidad ? `<span class="sub">${icono('map-pin', { tam: 12 })} ${esc(e.sede_nombre)}</span>` : ''}
+              ${sinSede(e) ? `<span class="sub"><span class="badge badge--err">${icono('triangulo')}Sin sede: no puede checar</span></span>` : ''}</td>
             <td>${e.modalidad === 'sitio'
               ? `<span class="badge badge--ok">${icono('edificio')}En sitio</span>`
               : `<span class="badge badge--pend">${icono('laptop')}Home office</span>`}</td>
@@ -191,7 +217,7 @@ export async function montar(cont, params) {
     const form = el.querySelector('form');
     const marcarSede = () => {
       const sitio = form.modalidad.value === 'sitio';
-      el.querySelector('[data-sede-opcional]').textContent = sitio ? '(obligatoria: define la geocerca)' : '(opcional en home office)';
+      el.querySelector('[data-sede-opcional]').textContent = sitio ? '(sin sede no podrá checar)' : '(opcional en home office)';
     };
     form.addEventListener('change', marcarSede);
     marcarSede();
@@ -216,12 +242,84 @@ export async function montar(cont, params) {
         ...(form.motivo && form.motivo.value.trim() ? { motivo: form.motivo.value.trim() } : {}),
       };
       try {
-        await api(esNuevo ? 'admin/empleados.php' : `admin/empleados.php?id=${emp.id}`, { metodo: esNuevo ? 'POST' : 'PUT', cuerpo });
-        aviso(esNuevo ? `${cuerpo.nombre} ya puede iniciar sesión con su número y PIN.` : 'Ficha guardada.');
+        const r = await api(esNuevo ? 'admin/empleados.php' : `admin/empleados.php?id=${emp.id}`, { metodo: esNuevo ? 'POST' : 'PUT', cuerpo });
+        if (r.advertencia) aviso(`Guardado. ${r.advertencia}`, 'info', 7000);
+        else aviso(esNuevo ? `${cuerpo.nombre} ya puede iniciar sesión con su número y PIN.` : 'Ficha guardada.');
         cerrar();
         await recargarCatalogos();
         cargar();
       } catch (ex) { mostrarErrorForm(form, ex); }
+    });
+  }
+
+  // ---------------------------------------------------------------- asignar sede a varios
+  function asignarSede() {
+    const pend = lista.filter(sinSede);
+    if (!catalogos.sedes.length) {
+      const { el, cerrar } = dialogo(`
+        <p class="texto">Aún no tienes sedes. Crea la primera en el mapa (nombre, ubicación y radio) y regresa aquí para asignarla.</p>
+        <div class="form__acciones">
+          <button type="button" class="btn btn--terciario" data-cerrar>Cancelar</button>
+          <button type="button" class="btn btn--primario" data-ir-sedes>${icono('circle-plus', { tam: 18 })}Crear sede</button>
+        </div>`, { titulo: 'Asignar sede' });
+      el.querySelector('[data-ir-sedes]').addEventListener('click', () => { cerrar(); ir('sedes', { nueva: 1 }); });
+      return;
+    }
+    // Agrupados por UNIDAD para asignar una sede distinta a cada grupo
+    const grupos = new Map();
+    for (const e of pend) {
+      const u = (e.unidad || '').trim();
+      if (!grupos.has(u)) grupos.set(u, []);
+      grupos.get(u).push(e);
+    }
+    const orden = [...grupos.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'es'));
+    const { el, cerrar } = dialogo(`
+      <form class="form" novalidate>
+        <p class="texto">Elige a quiénes y su sede. Podrán checar en cuanto abran la app con internet.</p>
+        <fieldset class="campo"><legend class="campo__etiqueta">¿A quiénes?</legend>
+          <div class="lista-check">
+            ${orden.map(([u, ls], i) => `<label class="check"><input type="checkbox" name="grupo" value="${i}" ${orden.length === 1 ? 'checked' : ''}>
+              <span>${u ? `Unidad <strong>${esc(u)}</strong>` : 'Sin unidad'} · ${fmtNum(ls.length)} ${ls.length === 1 ? 'colaborador' : 'colaboradores'}</span></label>`).join('')}
+          </div>
+        </fieldset>
+        <label class="campo"><span class="campo__etiqueta">Sede</span>
+          <select class="campo__input" name="sede_id"><option value="">Elige una sede</option>
+            ${catalogos.sedes.map((s) => `<option value="${s.id}">${esc(s.nombre)} · ${s.radio_metros} m</option>`).join('')}</select>
+          <button type="button" class="enlace" data-ir-sedes>${icono('circle-plus', { tam: 16 })}Crear una sede en el mapa</button></label>
+        <p class="form__error" role="alert"></p>
+        <div class="form__acciones">
+          <button type="button" class="btn btn--terciario" data-cerrar>Cancelar</button>
+          <button type="submit" class="btn btn--primario">${icono('map-pin', { tam: 18 })}<span data-texto>Asignar sede</span></button>
+        </div>
+      </form>`, { titulo: `Asignar sede · ${fmtNum(pend.length)} sin sede` });
+    const form = el.querySelector('form');
+    const ids = () => [...form.querySelectorAll('[name=grupo]:checked')].flatMap((c) => orden[Number(c.value)][1].map((e) => e.id));
+    const boton = form.querySelector('[type=submit]');
+    const actualizar = () => {
+      const n = ids().length;
+      form.querySelector('[data-texto]').textContent = n ? `Asignar sede a ${fmtNum(n)}` : 'Elige a quiénes';
+      boton.disabled = !n;
+    };
+    form.addEventListener('change', actualizar);
+    actualizar();
+    el.querySelector('[data-ir-sedes]').addEventListener('click', () => { cerrar(); ir('sedes', { nueva: 1 }); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = form.querySelector('.form__error');
+      err.textContent = '';
+      if (!form.sede_id.value) { err.textContent = 'Elige una sede.'; form.sede_id.focus(); return; }
+      boton.disabled = true;
+      try {
+        const r = await api('admin/empleados.php', { metodo: 'POST', cuerpo: { accion: 'asignar_sede', ids: ids(), sede_id: Number(form.sede_id.value) } });
+        const sede = catalogos.sedes.find((x) => x.id === Number(form.sede_id.value));
+        aviso(`${fmtNum(r.actualizados)} ${r.actualizados === 1 ? 'colaborador ya tiene' : 'colaboradores ya tienen'} la sede ${sede ? sede.nombre : ''}.`);
+        cerrar();
+        await cargar();
+        if (lista.some(sinSede)) asignarSede(); // quedan otras unidades por asignar
+      } catch (ex) {
+        mostrarErrorForm(form, ex);
+        actualizar();
+      }
     });
   }
 
@@ -386,6 +484,8 @@ export async function montar(cont, params) {
               <select class="campo__input" name="horario_id"><option value="">Sin horario</option>${catalogos.horarios.map((h) => `<option value="${h.id}">${esc(h.nombre)}</option>`).join('')}</select></label>
           </div>
           <label class="check"><input type="checkbox" name="sede_por_unidad" checked><span>Si la <strong>UNIDAD</strong> se llama igual que una sede, asignar esa sede (también a los que ya existen)</span></label>
+          <p class="texto-sec">La sede elegida arriba también se asigna a los de sitio que ya existen y no tienen sede. Los de sitio que queden sin sede se importan igual,
+            pero no podrán checar hasta que les asignes una.</p>
           <p class="form__error" role="alert"></p>
           <div class="form__acciones">
             <button type="button" class="btn btn--terciario" data-cerrar>Cancelar</button>
@@ -434,21 +534,30 @@ export async function montar(cont, params) {
             : r.accion === 'actualizar' ? `<span class="badge badge--neutral">${icono('pencil')}Actualizar</span>`
             : `<span class="badge badge--err">${icono('alerta')}Error</span>`}${r.reactivar ? '<span class="sub">Está dado de baja: no se reactiva</span>' : ''}</td>
           <td>${esc(r.numero || '')}</td><td>${esc(r.nombre || '')}</td><td>${esc(o.puesto || '')}</td><td>${esc(o.unidad || '')}</td>
-          <td>${r.errores.length ? `<ul class="errores">${r.errores.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</td></tr>`;
+          <td>${r.errores.length ? `<ul class="errores">${r.errores.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${(r.advertencias || []).length
+            ? `<ul class="advertencias">${r.advertencias.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</td></tr>`;
       };
       const conError = sim.resultados.filter((r) => r.accion === 'error');
+      const conSinSede = sim.resultados.filter((r) => r.sin_sede);
+      const unidades = sim.unidades_sin_sede || [];
       p2.innerHTML = `
         <div class="mosaico-mini">
           <div><strong>${fmtNum(sim.crear)}</strong><span>Nuevos</span></div>
           <div><strong>${fmtNum(sim.actualizar)}</strong><span>Se actualizarán</span></div>
           <div><strong>${fmtNum(sim.errores)}</strong><span>Con errores (se omiten)</span></div>
+          ${sim.sin_sede ? `<div><strong>${fmtNum(sim.sin_sede)}</strong><span>Sin sede (no podrán checar aún)</span></div>` : ''}
         </div>
         <p class="texto-sec">Columnas reconocidas: ${datos.reconocidas.map((k) => `<code>${esc((COLUMNAS.concat(EXTRA_EXPORT).find(([, x]) => x === k) || [k])[0])}</code>`).join(' ')}
           ${datos.ignoradas.length ? `<br>Se ignoran: ${datos.ignoradas.map((c) => `<code>${esc(c)}</code>`).join(' ')}` : ''}</p>
         ${conError.length ? `<p class="nota nota--err">${icono('alerta', { tam: 18 })}<span>Corrige estas filas en tu Excel y vuelve a importarlo, o continúa sin ellas.</span></p>` : ''}
+        ${sim.sin_sede ? `<p class="nota nota--info">${icono('map-pin', { tam: 18 })}<span>${unidades.length
+          ? `Estas UNIDADES no se llaman igual que ninguna sede: ${unidades.slice(0, 12).map((u) => `<strong>${esc(u.unidad)}</strong> (${fmtNum(u.colaboradores)})`).join(', ')}${unidades.length > 12 ? ` y ${unidades.length - 12} más` : ''}.
+             Si son lugares de trabajo, créalas en <strong>Sedes</strong> con ese mismo nombre y vuelve a importar el archivo: se asignan solas. `
+          : ''}Puedes importar ya y asignarles sede después en <strong>Colaboradores → Asignar sede</strong>.</span></p>` : ''}
         <div class="chips" role="group" aria-label="Filtrar">
           <button type="button" class="chip" data-ver="todas" aria-pressed="true">Todas (${sim.resultados.length})</button>
           <button type="button" class="chip" data-ver="error" aria-pressed="false">Con errores (${conError.length})</button>
+          ${conSinSede.length ? `<button type="button" class="chip" data-ver="sin_sede" aria-pressed="false">Sin sede (${conSinSede.length})</button>` : ''}
         </div>
         <div class="tabla-scroll importar__tabla">
           <table class="tabla tabla--compacta">
@@ -466,7 +575,8 @@ export async function montar(cont, params) {
         const b = e.target.closest('[data-ver]');
         if (!b) return;
         p2.querySelectorAll('[data-ver]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-        p2.querySelector('[data-filas]').innerHTML = (b.dataset.ver === 'error' ? conError : sim.resultados).slice(0, 500).map(fila).join('');
+        const ver = { error: conError, sin_sede: conSinSede }[b.dataset.ver] || sim.resultados;
+        p2.querySelector('[data-filas]').innerHTML = ver.slice(0, 500).map(fila).join('');
       });
       p2.querySelector('[data-volver]').addEventListener('click', () => mostrar(1));
       p2.querySelector('[data-confirmar]').addEventListener('click', async (e) => {
@@ -493,6 +603,8 @@ export async function montar(cont, params) {
           <h3>Importación terminada</h3>
           <p>${fmtNum(r.crear)} colaboradores nuevos · ${fmtNum(r.actualizar)} fichas actualizadas${r.errores ? ` · ${fmtNum(r.errores)} filas omitidas por errores` : ''}.</p>
         </div>
+        ${r.sin_sede ? `<p class="nota nota--err">${icono('triangulo', { tam: 18 })}<span><strong>${fmtNum(r.sin_sede)} de sitio ${r.sin_sede === 1 ? 'quedó' : 'quedaron'} sin sede</strong>
+          y no podrán checar hasta que se la asignes. Al cerrar, usa <strong>Asignar sede</strong> arriba de la lista.</span></p>` : ''}
         ${r.pines && r.pines.length ? `
           <p class="nota nota--err">${icono('key-round', { tam: 18 })}<span><strong>Descarga ahora los PIN iniciales.</strong> Por seguridad se guardan cifrados y no se pueden volver a ver.
             Entrégale a cada persona su número y su PIN; puede cambiarlo RH después.</span></p>
@@ -518,7 +630,8 @@ export async function montar(cont, params) {
     espera = setTimeout(() => { f.q = e.target.value.trim(); cargar(); }, 300);
   });
   cont.querySelector('[name=bajas]').addEventListener('change', (e) => { f.bajas = e.target.checked; cargar(); });
-  cont.querySelector('[name=horario]').addEventListener('change', (e) => { f.horario = e.target.value; pintar(); });
+  cont.querySelector('[name=horario]').addEventListener('change', (e) => { f.horario = e.target.value; actualizarUrl(); pintar(); });
+  cont.querySelector('[name=sede]').addEventListener('change', (e) => { f.sede = e.target.value; actualizarUrl(); pintar(); });
   cont.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -528,6 +641,8 @@ export async function montar(cont, params) {
     if (b.dataset.editar) formulario(lista.find((x) => x.id === Number(b.dataset.editar)));
     if (b.dataset.mas) menuMas(lista.find((x) => x.id === Number(b.dataset.mas)));
     if ('reintentar' in b.dataset) cargar();
+    if ('verSinSede' in b.dataset) { f.sede = 'sin'; cont.querySelector('[name=sede]').value = 'sin'; actualizarUrl(); pintar(); }
+    if ('asignarSede' in b.dataset) asignarSede();
   });
 
   if (!catalogos.cargado) await recargarCatalogos();

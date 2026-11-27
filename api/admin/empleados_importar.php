@@ -12,6 +12,12 @@
  * Si el número de empleado ya existe se ACTUALIZA su ficha (las celdas vacías no
  * borran datos). Si no existe se CREA con un PIN aleatorio de 4 dígitos que se
  * devuelve una sola vez para entregarlo a cada persona.
+ *
+ * Sede: la de su UNIDAD (si se llama igual que una sede) o la elegida. La elegida
+ * también se asigna a los que ya existen, son de sitio y aún no tienen sede.
+ * Un colaborador de sitio sin sede SÍ se importa (con advertencia): no podrá
+ * checar hasta que se le asigne una. La respuesta trae `sin_sede` y las
+ * `unidades_sin_sede` (UNIDADES que no se llaman como ninguna sede).
  */
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/colaboradores.php';
@@ -52,13 +58,14 @@ if (!empty($op['sede_por_unidad'])) {
 }
 
 $existentes = [];
-foreach (filas('SELECT id, numero_empleado, nombre, activo, modalidad, sede_id FROM empleados WHERE organizacion_id = ?', [$org]) as $e) {
+foreach (filas('SELECT id, numero_empleado, nombre, activo, modalidad, sede_id, unidad FROM empleados WHERE organizacion_id = ?', [$org]) as $e) {
     $existentes[$e['numero_empleado']] = $e;
 }
 
 $resultados = [];
 $vistos = ['numero' => [], 'curp' => [], 'rfc' => [], 'nss' => []];
 $plan = [];
+$unidadesSinSede = [];
 
 foreach ($filas as $i => $f) {
     $n = $i + 1;
@@ -115,8 +122,18 @@ foreach ($filas as $i => $f) {
     }
     if (!$existe) {
         $sede = $sede ?? $sedeDefecto;
-        if ($modalidad === 'sitio' && !$sede) {
-            $errores[] = 'Colaborador de sitio sin sede: elige una sede o una UNIDAD que coincida con una sede.';
+    } elseif (!$sede && $sedeDefecto && $existe['modalidad'] === 'sitio' && !$existe['sede_id']) {
+        $sede = $sedeDefecto;
+    }
+    // Sitio sin sede: se importa, pero no podrá checar hasta tener una
+    $advertencias = [];
+    $modalidadFinal = $existe ? $existe['modalidad'] : $modalidad;
+    $sinSede = $modalidadFinal === 'sitio' && !($sede ?: ($existe['sede_id'] ?? null));
+    if ($sinSede && !$errores) {
+        $advertencias[] = 'Sin sede: no podrá checar hasta que le asignes una.';
+        $unidad = $valores['unidad'] ?? ($existe['unidad'] ?? null);
+        if ($unidad) {
+            $unidadesSinSede[$unidad] = ($unidadesSinSede[$unidad] ?? 0) + 1;
         }
     }
 
@@ -127,7 +144,8 @@ foreach ($filas as $i => $f) {
 
     $accion = $errores ? 'error' : ($existe ? 'actualizar' : 'crear');
     $resultados[] = ['fila' => $n, 'numero' => $numero, 'nombre' => $nombre ?: ($existe['nombre'] ?? ''), 'accion' => $accion,
-        'errores' => $errores, 'reactivar' => $existe && !(int) $existe['activo']];
+        'errores' => $errores, 'advertencias' => $advertencias, 'sin_sede' => $sinSede && !$errores,
+        'reactivar' => $existe && !(int) $existe['activo']];
     if (!$errores) {
         $plan[] = ['existe' => $existe, 'numero' => $numero, 'nombre' => $nombre, 'valores' => $valores, 'sede' => $sede, 'departamento' => $departamento];
     }
@@ -139,6 +157,15 @@ $respuesta = [
     'crear' => $conteo('crear'),
     'actualizar' => $conteo('actualizar'),
     'errores' => $conteo('error'),
+    'sin_sede' => count(array_filter($resultados, fn($r) => !empty($r['sin_sede']))),
+    'unidades_sin_sede' => (function () use ($unidadesSinSede) {
+        arsort($unidadesSinSede);
+        $l = [];
+        foreach ($unidadesSinSede as $u => $c) {
+            $l[] = ['unidad' => (string) $u, 'colaboradores' => $c];
+        }
+        return $l;
+    })(),
     'resultados' => $resultados,
 ];
 if ($simular || !$plan) {

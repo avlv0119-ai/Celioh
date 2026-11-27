@@ -400,6 +400,11 @@ Si una CURP, RFC o NSS ya pertenece a otro colaborador activo, el Hub lo avisa. 
    - Si el N° de empleado ya existe, se actualiza su ficha; las celdas vacías no borran datos.
    - A cada nuevo se le genera un **PIN de 4 dígitos**, que descargas en un Excel para entregarlo. Se muestra una sola vez.
 
+**Colaboradores de sitio sin sede.** Se pueden guardar (a mano o al importar) aunque todavía no existan sus sedes:
+- Quedan marcados «Sin sede: no puede checar». Su app les pide hablar con RH y no los deja checar, porque sin sede no hay geocerca.
+- Al importar, la vista previa lista las UNIDADES que no se llaman igual que ninguna sede. Si creas esas sedes con el mismo nombre y vuelves a importar el archivo, se asignan solas.
+- O usa **Colaboradores → Asignar sede**: eliges una sede por cada UNIDAD y se asigna a todos de un jalón. El Inicio del Hub avisa mientras haya alguien sin sede.
+
 **Exportar** genera un Excel con las mismas columnas, más departamento, modalidad, sede, horario y estado. Se puede volver a importar.
 
 **Horarios** (Hub → Horarios): editor semanal donde cada día laboral tiene su entrada, salida y minutos de comida. Ejemplos:

@@ -8,6 +8,10 @@
  * PUT    ?id=N { …mismos campos; pin opcional; activo }                         → edición
  * DELETE ?id=N { motivo }                                                        → baja lógica
  * POST   ?id=N { accion: "restablecer_biometria" | "desbloquear" | "cerrar_sesiones" }
+ * POST   { accion: "asignar_sede", ids: [N, …], sede_id }                       → sede a varios
+ *
+ * Un colaborador de sitio se puede guardar sin sede (por ejemplo, al importar el
+ * Excel antes de dar de alta las sedes), pero no podrá checar hasta tener una.
  */
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/colaboradores.php';
@@ -107,6 +111,30 @@ if ($m === 'GET') {
     responder(['empleados' => $lista]);
 }
 
+const AVISO_SIN_SEDE = 'Es de sitio y no tiene sede: no podrá checar hasta que le asignes una.';
+
+// ---------------------------------------------------------------------------
+// Asignar una sede a varios colaboradores a la vez
+if ($m === 'POST' && $id === null && (cuerpo_json()['accion'] ?? '') === 'asignar_sede') {
+    $d = cuerpo_json();
+    $sede = (int) ($d['sede_id'] ?? 0);
+    if ($sede <= 0 || !valor('SELECT 1 FROM sedes WHERE id = ? AND organizacion_id = ? AND activo = 1', [$sede, $org])) {
+        fallar('Elige una sede.', 422, ['campo' => 'sede_id']);
+    }
+    $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($d['ids'] ?? [])), fn($x) => $x > 0)));
+    if (!$ids) {
+        fallar('No elegiste colaboradores.', 422);
+    }
+    if (count($ids) > 2000) {
+        fallar('Máximo 2000 colaboradores a la vez.', 413);
+    }
+    $marcas = implode(', ', array_fill(0, count($ids), '?'));
+    $n = q("UPDATE empleados SET sede_id = ? WHERE organizacion_id = ? AND id IN ({$marcas})", array_merge([$sede, $org], $ids))->rowCount();
+    auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'empleado.asignar_sede', 'empleado', null, null, null,
+        ['sede_id' => $sede, 'colaboradores' => $ids, 'actualizados' => $n]);
+    responder(['actualizados' => $n]);
+}
+
 // ---------------------------------------------------------------------------
 if ($m === 'POST' && $id === null) {
     $d = cuerpo_json();
@@ -114,9 +142,6 @@ if ($m === 'POST' && $id === null) {
     $pin = (string) ($d['pin'] ?? '');
     if (!pin_valido($pin)) {
         fallar('El PIN debe tener de 4 a 6 dígitos.', 422, ['campo' => 'pin']);
-    }
-    if ($c['modalidad'] === 'sitio' && !is_int($c['sede_id'])) {
-        fallar('Un colaborador de sitio necesita una sede con geocerca.', 422, ['campo' => 'sede_id']);
     }
     if (valor('SELECT 1 FROM empleados WHERE organizacion_id = ? AND numero_empleado = ?', [$org, $c['numero_empleado']])) {
         fallar('Ya existe un colaborador con ese número.', 409, ['campo' => 'numero']);
@@ -132,7 +157,8 @@ if ($m === 'POST' && $id === null) {
     guardar_ficha($nuevoId, $ficha);
     $nuevo = empleado_de_org($nuevoId, $org);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'empleado.crear', 'empleado', (int) $nuevo['id'], null, null, sin_secretos($nuevo));
-    responder(['empleado' => sin_secretos($nuevo)], 201);
+    $aviso = $nuevo['modalidad'] === 'sitio' && !$nuevo['sede_id'] ? ['advertencia' => AVISO_SIN_SEDE] : [];
+    responder(['empleado' => sin_secretos($nuevo)] + $aviso, 201);
 }
 
 // ---------------------------------------------------------------------------
@@ -168,11 +194,6 @@ if ($m === 'PUT') {
         $set[] = "{$col} = ?";
         $p[] = $v;
     }
-    $modalidad = $c['modalidad'] !== '__igual__' ? $c['modalidad'] : $antes['modalidad'];
-    $sede = $c['sede_id'] !== '__igual__' ? $c['sede_id'] : $antes['sede_id'];
-    if ($modalidad === 'sitio' && !$sede) {
-        fallar('Un colaborador de sitio necesita una sede con geocerca.', 422, ['campo' => 'sede_id']);
-    }
     if ($c['numero_empleado'] !== null && $c['numero_empleado'] !== $antes['numero_empleado']
         && valor('SELECT 1 FROM empleados WHERE organizacion_id = ? AND numero_empleado = ? AND id <> ?', [$org, $c['numero_empleado'], $id])) {
         fallar('Ya existe un colaborador con ese número.', 409, ['campo' => 'numero']);
@@ -205,7 +226,8 @@ if ($m === 'PUT') {
     $despuesAud = sin_secretos($despues) + ($pinCambiado ? ['pin' => 'cambiado'] : []);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'empleado.editar', 'empleado', $id,
         texto($d, 'motivo', 500), sin_secretos($antes), $despuesAud);
-    responder(['empleado' => sin_secretos($despues)]);
+    $aviso = $despues['modalidad'] === 'sitio' && !$despues['sede_id'] && $despues['activo'] ? ['advertencia' => AVISO_SIN_SEDE] : [];
+    responder(['empleado' => sin_secretos($despues)] + $aviso);
 }
 
 // DELETE = baja lógica (conserva su historial)

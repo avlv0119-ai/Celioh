@@ -138,6 +138,7 @@ a { color: var(--midnight); }
 
 .bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--s-5); }
 .bento > .estado-vacio { grid-column: 1 / -1; }
+.bento > .nota { grid-column: 1 / -1; }
 .hero-reloj {
   grid-column: span 7; position: relative; overflow: hidden; isolation: isolate;
   min-height: 188px; border-radius: var(--r-hero); padding: var(--s-6) var(--s-8);
@@ -314,6 +315,10 @@ input[type=range] { width: 100%; accent-color: var(--midnight); min-height: 44px
 .nota .ico { margin-top: 1px; flex: none; }
 .nota--info { background: var(--celestial-50); color: var(--ink-2); }
 .nota--err { background: var(--err-bg); color: var(--err-fg); }
+.nota--accion { align-items: center; flex-wrap: wrap; }
+.nota--accion > span { flex: 1 1 260px; }
+.nota--accion .btn-chip { margin-left: 0; }
+.lista-check { display: grid; gap: var(--s-2); max-height: 260px; overflow: auto; padding: 2px; }
 
 /* -------------------------------------------------------------- diálogos */
 .dialogo { border: 0; padding: 0; border-radius: var(--r-hero); background: var(--cloud); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(31, 42, 53, 0.45); width: min(100% - 32px, 640px); max-height: calc(100vh - 48px); }
@@ -433,6 +438,7 @@ code { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 6px;
 .importar__tabla thead th { position: sticky; top: 0; z-index: 1; }
 .fila--error td { background: rgba(249, 228, 229, 0.45); }
 .errores { margin: 0; padding-left: 1.1em; color: var(--err-fg); font-size: var(--fs-xs); }
+.advertencias { margin: 0; padding-left: 1.1em; color: var(--late-fg); font-size: var(--fs-xs); }
 .resultado-import { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-2); padding: var(--s-4) 0; }
 .resultado-import h3 { font-size: var(--fs-xl); }
 

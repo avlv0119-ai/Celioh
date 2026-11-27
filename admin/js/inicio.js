@@ -72,6 +72,10 @@ export async function montar(cont, params) {
     const programadosHoy = d.hoy.colaboradores - d.hoy.estados.descanso;
 
     bento.innerHTML = `
+      ${d.sin_sede ? `<p class="nota nota--err nota--accion" role="status">${icono('triangulo', { tam: 18 })}
+        <span><strong>${d.sin_sede} ${d.sin_sede === 1 ? 'colaborador de sitio no tiene' : 'colaboradores de sitio no tienen'} sede</strong>
+          y no ${d.sin_sede === 1 ? 'puede' : 'pueden'} checar hasta que se la asignes.</span>
+        <button type="button" class="btn-chip" data-ir-sin-sede>Asignar sede ${icono('arrow-right', { tam: 16 })}</button></p>` : ''}
       <section class="hero-reloj" aria-label="Hora actual">
         <p class="hero-reloj__hora" data-reloj>${esc(fmtHoraSeg(Date.now(), tz))}</p>
         <p class="hero-reloj__fecha">${esc(capital(fmtFechaLarga(Date.now(), tz)))}</p>
@@ -188,6 +192,7 @@ export async function montar(cont, params) {
       estado.semana = sumarDias(base, Number(b.dataset.semana));
       cargar();
     }
+    if ('irSinSede' in b.dataset) ir('colaboradores', { sede: 'sin' });
     if ('irRevisar' in b.dataset) ir('asistencia', { estado: 'sospechosa', desde: sumarDias(fechaLocal(Date.now(), ZONA()), -30) });
     if ('irAsistencia' in b.dataset) ir('asistencia');
     if ('reintentar' in b.dataset) cargar();

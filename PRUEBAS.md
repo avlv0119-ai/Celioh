@@ -91,7 +91,10 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] PIN incorrecto 5 veces. **Esperado:** bloqueo de 15 minutos. En el Hub, «Desbloquear» lo libera.
 
 ### Hub
-- [ ] **Colaboradores:** alta de uno de sitio sin sede. **Esperado:** no lo permite. Con sede y PIN, sí.
+- [ ] **Colaboradores:** alta de uno de sitio **sin sede**. **Esperado:**
+  - Se guarda con el aviso «no podrá checar hasta que le asignes una».
+  - En la lista aparece «Sin sede: no puede checar». En su app sale un banner y al tocar «Registrar entrada» dice «No tienes sede asignada».
+  - Asígnale sede: al volver a abrir la app ya puede checar.
 - [ ] **Sedes:** crea una sede tocando el mapa y ajusta el radio. **Esperado:** el círculo cambia en vivo.
 - [ ] **Asistencia → detalle:** ajusta la hora con motivo. **Esperado:**
   - La fila dice «Corregida» y muestra la hora original.
@@ -117,6 +120,11 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] Asígnalo a un colaborador. En su app, **Mi jornada → Mi horario**. **Esperado:** muestra los dos turnos. Un sábado a las 9:05, la puntualidad dice «A tiempo».
 - [ ] **Hub → Colaboradores → Editar:** escribe un RFC o una CURP mal formados. **Esperado:** el Hub marca el campo y no guarda.
 - [ ] **Importar Excel:** sube tu archivo de personal real. **Esperado:** la vista previa muestra nuevos, actualizaciones y errores por fila.
+- [ ] Importa como «En sitio» con UNIDADES que todavía no son sedes. **Esperado:**
+  - Se importan con la advertencia «Sin sede» (no son errores).
+  - La vista previa lista esas UNIDADES con cuántos colaboradores tiene cada una.
+  - El Inicio del Hub y Colaboradores avisan cuántos no pueden checar.
+- [ ] **Colaboradores → Asignar sede.** **Esperado:** aparecen agrupados por UNIDAD. Elige una sede por grupo; al terminar el aviso desaparece.
 - [ ] Importa. **Esperado:** descargas el Excel de PIN iniciales y un colaborador nuevo entra con su número y ese PIN.
 - [ ] **Exportar Excel.** **Esperado:** sale con tus columnas y se puede volver a importar sin errores.
 - [ ] En la app, **Perfil**. **Esperado:** se ven el puesto, la unidad y la fecha de ingreso, **pero no** el salario, NSS, RFC ni CURP.
@@ -132,13 +140,14 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 
 | Prueba | Resultado |
 |---|---|
-| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (38 casos) | ✅ 38/38 |
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (39 casos) | ✅ 39/39 |
 | `pruebas/ficha.e2e.cjs`: horario por día, importación de un Excel con tus columnas (título arriba, fechas de Excel, ceros perdidos, +52, errores), PIN, ficha, exportación | ✅ |
 | Cifrado Web Push (aes128gcm) y firma VAPID, descifrado con Node | ✅ |
 | Push en lote en paralelo (curl_multi) a un receptor de prueba, descifrado con Node | ✅ |
 | Runner de Android simulado en Node contra la API: envía la cola y notifica avisos nuevos sin repetirlos | ✅ |
 | `pruebas/app.e2e.cjs`: en línea, sin red, recarga sin red, reenvío al volver la señal, fuera de radio, avisos (destacado, «Enterado», aviso nuevo al volver la señal, lectura sin señal), PIN incorrecto, pantalla de instalación en iPhone | ✅ |
 | `pruebas/hub.e2e.cjs`: login, KPIs, tooltip, filtros, ajuste auditado, Excel, alta, mapa, avisos, auditoría, vista móvil | ✅ |
+| `pruebas/sin-sede.e2e.cjs`: importar con UNIDADES que no son sedes, avisos en Inicio y Colaboradores, alta sin sede, bloqueo en la app, «Asignar sede» por unidad y la app ya checa | ✅ |
 | Compilación del APK de depuración (Capacitor 8 + background runner + plugins) | ✅ `app-debug.apk` |
 
 Lo que solo puede probarse en teléfonos reales:
