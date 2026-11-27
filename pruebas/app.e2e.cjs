@@ -11,6 +11,7 @@ const LEJOS = { latitude: 25.6866, longitude: -100.3161, accuracy: 15 };
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('•', ...a);
+let ultimaPagina = null;
 
 (async () => {
   const b = await chromium.launch({ args: JSON.parse(process.env.CELIOH_CHROME_ARGS || '[]') });
@@ -19,6 +20,7 @@ const log = (...a) => console.log('•', ...a);
     geolocation: OFICINA, permissions: ['geolocation'], locale: 'es-MX', timezoneId: 'America/Monterrey',
   });
   const p = await ctx.newPage();
+  ultimaPagina = p;
   const errores = [];
   p.on('pageerror', (e) => errores.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); });
@@ -79,6 +81,10 @@ const log = (...a) => console.log('•', ...a);
   // 5) Fuera del radio
   await ctx.setGeolocation(LEJOS);
   await p.click('.cta[data-checar]');
+  // Cerca del fin del turno la app sugiere «Registrar salida»; con la jornada ya cerrada
+  // vuelve a ofrecer la entrada y pide confirmar. Se confirma para llegar al GPS.
+  await p.waitForSelector('.resultado--error, [data-confirmar="1"]', { timeout: 40000 });
+  if (await p.$('[data-confirmar="1"]')) await p.click('[data-confirmar="1"]');
   await p.waitForSelector('.resultado--error', { timeout: 40000 });
   await p.screenshot({ path: `${OUT}/07-fuera-de-radio.png` });
   log('fuera de radio:', (await p.textContent('.resultado--error h2')).trim(), '|', (await p.textContent('.resultado--error p')).trim());
@@ -150,4 +156,9 @@ const log = (...a) => console.log('•', ...a);
 
   console.log('\nErrores en consola:', errores.length ? errores : 'ninguno');
   await b.close();
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch(async (e) => {
+  console.error(e);
+  // Captura de lo que había en pantalla cuando falló
+  if (ultimaPagina) await ultimaPagina.screenshot({ path: `${OUT}/falla.png`, fullPage: true }).catch(() => {});
+  process.exit(1);
+});

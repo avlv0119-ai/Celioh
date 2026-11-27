@@ -335,7 +335,7 @@ function iniciarChecada(tipo) {
       <div class="resultado resultado--pend">
         <div class="resultado__icono">${icono('alerta', { tam: 32 })}</div>
         <h2>Ya registraste ${esc(TIPOS[tipo].etiqueta.toLowerCase())}</h2>
-        <p>Fue a las ${esc(fmtHora(ultima.ms, E.tz))}. ¿Seguro que quieres registrarla otra vez?</p>
+        <p>Fue a las ${esc(fmtHora(ultima.ms, E.tz).replace(/\.$/, ''))}. ¿Seguro que quieres registrarla otra vez?</p>
         <div class="botones botones--columna">
           <button type="button" class="btn btn--terciario" data-accion="cerrar-hoja" autofocus>No, cancelar</button>
           <button type="button" class="btn btn--secundario" data-confirmar="1">Sí, registrar de nuevo</button>
