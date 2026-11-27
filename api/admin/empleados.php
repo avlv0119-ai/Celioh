@@ -35,7 +35,7 @@ function campos_empleado(array $d, int $org, bool $esAlta): array
     $c = [
         'numero_empleado' => texto($d, 'numero', 20, $esAlta),
         'nombre' => texto($d, 'nombre', 120, $esAlta),
-        'departamento' => texto($d, 'departamento', 80),
+        'departamento' => array_key_exists('departamento', $d) ? texto($d, 'departamento', 80) : '__igual__',
         'modalidad' => $d['modalidad'] ?? ($esAlta ? null : '__igual__'),
         'sede_id' => array_key_exists('sede_id', $d) ? ($d['sede_id'] ? (int) $d['sede_id'] : null) : '__igual__',
         'horario_id' => array_key_exists('horario_id', $d) ? ($d['horario_id'] ? (int) $d['horario_id'] : null) : '__igual__',
