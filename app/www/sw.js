@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.2.3';
+const VERSION = 'celioh-1.2.4';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -61,25 +61,34 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Pide al servidor la versión vigente (con ETag casi siempre responde «sin cambios»).
+// Nunca confiar en la caché HTTP del navegador: antes el hosting guardaba los .js
+// hasta 7 días y el navegador podía seguir usando una versión vieja.
+const revalidar = (req) => fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' }));
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;       // API, clima, etc.: directo a la red
   const base = new URL('./', self.registration.scope).pathname;
-  if (url.pathname.startsWith(base + 'admin/')) return;  // el Hub no se guarda en caché
-  // Lo que pide el Hub (js/jornada.js, css/tokens.css, config.js…) nunca sale de la
-  // caché de la app: podría ser de otra versión que la del Hub.
-  if ((req.referrer || '').startsWith(new URL('admin/', self.registration.scope).href)) return;
   if (url.pathname.startsWith(base + 'api/')) return;    // la API siempre va directo a la red
   if (url.pathname.startsWith(base + 'runners/')) return;
+  // El Hub (y lo que pide: js/jornada.js, css/tokens.css, config.js…) nunca sale de la
+  // caché de la app, que podría ser de otra versión: siempre del servidor.
+  const esHub = url.pathname.startsWith(base + 'admin/')
+    || (req.referrer || '').startsWith(new URL('admin/', self.registration.scope).href);
+  if (esHub) {
+    if (req.mode !== 'navigate') e.respondWith(revalidar(req));
+    return;
+  }
 
   // Cache first (la app funciona sin señal); en segundo plano se actualiza la copia.
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const esNavegacion = req.mode === 'navigate';
     const guardada = await cache.match(esNavegacion ? 'index.html' : req, { ignoreSearch: true });
-    const red = fetch(req).then((r) => {
+    const red = revalidar(req).then((r) => {
       if (r.ok && !esNavegacion && r.type === 'basic') cache.put(req, r.clone());
       return r;
     }).catch(() => null);

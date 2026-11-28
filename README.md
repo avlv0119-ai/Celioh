@@ -167,7 +167,9 @@ Si ya subiste todo al subdominio (sección 2), **puedes saltarte esta sección**
    Face ID solo funciona en el dominio donde se activó: si usas los dos sitios, cada colaborador lo activa en el que use.
 3. **Publicar:** une la rama a `main` y en **Settings → Pages → Source** elige **GitHub Actions**.
 
-Cada vez que cambies archivos de la app, sube `VERSION` en `app/www/sw.js` para que los teléfonos descarguen la versión nueva.
+Cada vez que cambies archivos de la app o del Hub, sube la versión en **tres lugares**: `VERSION` en `app/www/config.js`, `VERSION` en `app/www/sw.js` y todas las `?v=` de `admin/index.html`.
+- Así los teléfonos descargan la app nueva y el navegador nunca mezcla archivos viejos de su caché con los nuevos.
+- La prueba `pruebas/version.test.mjs` revisa que coincidan y que todos los módulos del Hub estén en su lista.
 
 ## 5. Configurar el cron del corte de nómina
 

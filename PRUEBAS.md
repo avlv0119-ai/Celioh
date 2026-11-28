@@ -153,6 +153,8 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 | Prueba | Resultado |
 |---|---|
 | `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (41 casos) | ✅ 41/41 |
+| `pruebas/version.test.mjs`: misma versión en config.js, sw.js y el Hub; todos los módulos del Hub en su import map | ✅ |
+| Navegador con archivos de una versión vieja en caché (7 días, como el hosting antes) que abre el Hub actualizado: con 1.2.3 seguía viendo el Hub viejo; con 1.2.4 carga la versión nueva a la primera | ✅ |
 | `pruebas/ficha.e2e.cjs`: horario por día, importación de un Excel con tus columnas (título arriba, fechas de Excel, ceros perdidos, +52, errores), PIN, ficha, exportación | ✅ |
 | Cifrado Web Push (aes128gcm) y firma VAPID, descifrado con Node | ✅ |
 | Push en lote en paralelo (curl_multi) a un receptor de prueba, descifrado con Node | ✅ |
