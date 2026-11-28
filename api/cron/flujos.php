@@ -5,6 +5,7 @@
  * Programa este script en el cron de Hostinger cada 15 minutos:
  *   php /home/uXXXXXXXX/domains/TU-DOMINIO/public_html/Celioh/api/cron/flujos.php
  * (El de recordatorio_corte.php también los ejecuta, así que con uno basta.)
+ * También respalda la base una vez al día.
  *
  * Opciones:  --empresa=demo          solo una empresa
  *            --ahora=2026-12-01T15:00Z  simula otra fecha y hora (para probar)
@@ -15,6 +16,7 @@ if (PHP_SAPI !== 'cli') {
 }
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/flujos.php';
+require __DIR__ . '/../lib/respaldo.php';
 
 $opts = getopt('', ['empresa:', 'ahora:']);
 $ahora = isset($opts['ahora']) ? (new DateTimeImmutable($opts['ahora']))->setTimezone(new DateTimeZone('UTC')) : null;
@@ -24,6 +26,16 @@ if (isset($opts['empresa'])) {
     if (!$orgId) {
         fwrite(STDERR, "No existe la empresa {$opts['empresa']}\n");
         exit(1);
+    }
+}
+if (!$ahora) {
+    try {
+        latido_cron();
+        if ($r = respaldo_si_toca()) {
+            echo '[' . gmdate('Y-m-d H:i:s') . " UTC] Respaldo: {$r['nombre']}\n";
+        }
+    } catch (Throwable $e) {
+        fwrite(STDERR, 'Respaldo: ' . $e->getMessage() . "\n");
     }
 }
 $n = ejecutar_flujos($orgId ?: null, null, true, $ahora);
