@@ -103,16 +103,27 @@ function notificar_aviso(int $orgId, int $avisoId, array $empleadoIds, string $t
 /** Aviso automático al colaborador cuando RH corrige una de sus checadas. */
 function aviso_de_correccion(int $orgId, int $empleadoId, string $titulo, string $mensaje, int $adminId): void
 {
+    aviso_automatico($orgId, $empleadoId, $titulo, $mensaje, $adminId, 'correccion');
+}
+
+/**
+ * Aviso automático a una persona (corrección, respuesta a su solicitud…) con
+ * notificación. Nunca falla: el aviso no debe impedir la acción que lo causó.
+ */
+function aviso_automatico(int $orgId, int $empleadoId, string $titulo, string $mensaje, ?int $adminId, string $categoria, ?string $url = null): ?int
+{
     try {
         $id = crear_aviso($orgId, [
             'titulo' => $titulo,
             'mensaje' => $mensaje,
-            'categoria' => 'correccion',
+            'categoria' => $categoria,
             'audiencia' => 'personas',
         ], [$empleadoId], $adminId);
-        notificar_aviso($orgId, $id, [$empleadoId], $titulo, $mensaje);
+        notificar_aviso($orgId, $id, [$empleadoId], $titulo, $mensaje, null, $url);
+        return $id;
     } catch (Throwable $e) {
-        error_log('[celioh aviso] ' . $e->getMessage()); // el aviso nunca debe impedir la corrección
+        error_log('[celioh aviso] ' . $e->getMessage());
+        return null;
     }
 }
 

@@ -212,3 +212,31 @@ function formatear_checada(array $r, bool $detalleAdmin = false): array
     }
     return $out;
 }
+
+/**
+ * Agrega una checada a nombre del colaborador (checada olvidada). La crea un
+ * administrador desde el Hub o al aprobar una solicitud. Queda marcada como
+ * «agregada» (origen admin) con su motivo en correcciones.
+ */
+function agregar_checada_admin(int $org, array $emp, ?array $sede, string $tipo, DateTimeImmutable $local, string $tz, string $motivo, int $adminId): int
+{
+    $utc = $local->setTimezone(new DateTimeZone('UTC'));
+    $conf = config_org($org);
+    $corte = corte_siguiente($utc, (int) $conf['corte_dia'], (string) $conf['corte_hora'], zona_valida($emp['org_zona'] ?? null));
+    $uuid = sprintf('%s-%s-4%s-%s%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), substr(bin2hex(random_bytes(2)), 1),
+        dechex(8 + random_int(0, 3)), substr(bin2hex(random_bytes(2)), 1), bin2hex(random_bytes(6)));
+    q(
+        "INSERT INTO checadas (uuid, organizacion_id, empleado_id, sede_id, tipo, ocurrida_utc, zona_horaria, fecha_local,
+            ts_dispositivo_ms, modalidad, fuera_radio, verificacion, sospechosa, fuera_de_corte, corte_aplicable_utc, origen, recibida_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ninguna', 0, ?, ?, 'admin', UTC_TIMESTAMP(3))",
+        [$uuid, $org, $emp['id'], $sede['id'] ?? null, $tipo, $utc->format('Y-m-d H:i:s.v'), $tz, $local->format('Y-m-d'),
+         (int) $utc->format('U') * 1000, $emp['modalidad'], time() > $corte->getTimestamp() ? 1 : 0, $corte->format('Y-m-d H:i:s')]
+    );
+    $checadaId = (int) db()->lastInsertId();
+    q(
+        'INSERT INTO correcciones (organizacion_id, checada_id, accion, tipo_nuevo, ocurrida_utc_nueva, fecha_local_nueva, motivo, admin_id)
+         VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?)',
+        [$org, $checadaId, 'agregar', $motivo, $adminId]
+    );
+    return $checadaId;
+}

@@ -142,7 +142,7 @@ set_exception_handler(function (Throwable $e) {
     // Columna o tabla inexistente: subieron código nuevo sin importar su migración
     if ($e instanceof PDOException && in_array((string) $e->getCode(), ['42S22', '42S02'], true) && PHP_SAPI !== 'cli') {
         responder([
-            'error' => 'La base de datos no está actualizada. En phpMyAdmin importa las migraciones de api/migraciones/ que falten (por ejemplo 002_ficha_y_horarios.sql).',
+            'error' => 'La base de datos no está actualizada. En phpMyAdmin importa las migraciones de api/migraciones/ que falten (por ejemplo 005_solicitudes_encuestas.sql).',
             'codigo' => 'migracion_pendiente',
         ], 500);
     }
