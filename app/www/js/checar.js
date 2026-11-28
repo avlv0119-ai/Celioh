@@ -2,7 +2,8 @@
 //   1. Identidad: Face ID / huella si está activa (o PIN como respaldo)
 //   2. Ubicación: GPS; si la precisión es peor que 100 m avisa y reintenta
 //   3. Geocerca: empleados de sitio solo dentro del radio (Haversine)
-//   4. Se guarda PRIMERO en IndexedDB como "pendiente"
+//   4. Selfie si la sede la pide; en Android se revisa si la ubicación es falsa
+//   5. Se guarda PRIMERO en IndexedDB como "pendiente"
 //   5. Se intenta enviar; solo se dice "Confirmada" si el servidor la confirmó
 
 import { icono } from './iconos.js';
@@ -14,7 +15,8 @@ import { verificarChecada, verificarPinLocal } from './biometria.js';
 import { guardarChecada, obtenerChecada, kvSet } from './db.js';
 import { sincronizar, pedirSyncFondo } from './sync.js';
 import { espejoColaNativa } from './nativo.js';
-import { origenChecada } from './plataforma.js';
+import { origenChecada, esNativo, plugin } from './plataforma.js';
+import { tomarSelfie } from './selfie.js';
 
 let ocupado = false;
 
@@ -38,7 +40,8 @@ export async function checar(tipo, ctx) {
   // 1) Identidad — la llamada biométrica va primero, sin esperas previas (Safari)
   let verif = { verificacion: 'ninguna' };
   const promesaBio = ctx.biometria ? verificarChecada(ctx.biometria, { uuid, tipo, ts_ms: hora.ts_ms }) : null;
-  const hoja = abrirHoja(plantillaProgreso(info), { etiqueta: info.accion, bloqueada: true });
+  const conFoto = !!(perfil.politicas && perfil.politicas.pedir_foto);
+  const hoja = abrirHoja(plantillaProgreso(info, conFoto), { etiqueta: info.accion, bloqueada: true });
   const paso = (id, estado, texto) => actualizarPaso(hoja.el, id, estado, texto);
 
   try {
@@ -110,6 +113,25 @@ export async function checar(tipo, ctx) {
       }
     }
 
+    // Ubicación falsa (solo Android puede saberlo)
+    let simulada = null;
+    if (esNativo) {
+      try {
+        const N = plugin('CeliohNativo');
+        if (N) simulada = (await N.ubicacionSimulada()).simulada;
+      } catch { /* APK anterior sin el plugin */ }
+    }
+
+    // Selfie (si la sede o la empresa la pide)
+    let foto = null;
+    if (conFoto) {
+      paso('foto', 'activo', 'Toma una foto de tu rostro');
+      const r = await tomarSelfie(hoja.el.querySelector('.flujo__extra'));
+      if (!r) return cancelar();
+      foto = r.foto;
+      paso('foto', foto ? 'hecho' : 'aviso', foto ? 'Foto lista' : 'Sin foto: RH revisará tu checada');
+    }
+
     // 4) Guardar primero en el teléfono
     const payload = {
       uuid, tipo,
@@ -124,6 +146,8 @@ export async function checar(tipo, ctx) {
       verificacion: verif.verificacion,
       webauthn: verif.webauthn || null,
       origen: origenChecada,
+      ...(simulada !== null ? { ubicacion_simulada: simulada } : {}),
+      ...(foto ? { foto } : {}),
     };
     const registro = {
       uuid, tipo,
@@ -176,10 +200,11 @@ const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
 const formatoDistancia = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 
 // ------------------------------------------------------------------ plantillas
-function plantillaProgreso(info) {
+function plantillaProgreso(info, conFoto) {
   const pasos = [
     ['identidad', 'scan-face', 'Identidad'],
     ['ubicacion', 'locate', 'Ubicación'],
+    ...(conFoto ? [['foto', 'camera', 'Foto']] : []),
     ['guardado', 'smartphone', 'Guardar en el teléfono'],
     ['envio', 'cloud-upload', 'Enviar'],
   ];

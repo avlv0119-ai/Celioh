@@ -147,7 +147,8 @@ addEventListener('celiohSync', async function (resolve) {
       var res = await fetch(cola.api_url.replace(/\/+$/, '') + '/empleado/sincronizar.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cola.token },
-        body: JSON.stringify({ dispositivo_ms: Date.now(), pendientes: cola.checadas.length, checadas: cola.checadas }),
+        // Máximo 10 por vez: con selfie cada una pesa ~40 KB (las demás salen en la siguiente vuelta)
+        body: JSON.stringify({ dispositivo_ms: Date.now(), pendientes: cola.checadas.length, checadas: cola.checadas.slice(0, 10) }),
       });
       if (res.status === 401) {
         cola.token = '';

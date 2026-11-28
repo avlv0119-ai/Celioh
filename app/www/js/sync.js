@@ -10,6 +10,22 @@ import { espejoColaNativa } from './nativo.js';
 import { sincronizarAvisos } from './avisos.js';
 
 const LOTE = 100;
+const LOTE_BYTES = 1200000; // las selfies pesan: cada envío queda abajo de ~1.2 MB
+
+/** Parte la cola en lotes por cantidad y por tamaño. */
+function lotes(lista) {
+  const out = [];
+  let actual = [];
+  let bytes = 0;
+  for (const c of lista) {
+    const b = c.payload.foto ? c.payload.foto.length : 0;
+    if (actual.length && (actual.length >= LOTE || bytes + b > LOTE_BYTES)) { out.push(actual); actual = []; bytes = 0; }
+    actual.push(c);
+    bytes += b;
+  }
+  if (actual.length) out.push(actual);
+  return out;
+}
 let enCurso = null;
 
 export function sincronizar(motivo = 'manual') {
@@ -31,8 +47,7 @@ async function ejecutar(motivo) {
     if (!lista.length) {
       await api('hora.php'); // solo refresca el ancla de hora
     }
-    for (let i = 0; i < lista.length; i += LOTE) {
-      const lote = lista.slice(i, i + LOTE);
+    for (const lote of lotes(lista)) {
       const r = await api('empleado/sincronizar.php', {
         metodo: 'POST',
         cuerpo: { dispositivo_ms: Date.now(), pendientes: lista.length, checadas: lote.map((c) => c.payload) },

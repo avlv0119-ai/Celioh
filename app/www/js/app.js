@@ -12,6 +12,7 @@ import { ubicacionRapida } from './geo.js';
 import * as bio from './biometria.js';
 import * as push from './push.js';
 import { debeInstalar, esNativo } from './plataforma.js';
+import { aplicarActualizacionPendiente, confirmarArranque, revisarActualizacion } from './actualizar.js';
 import { iniciarNativo } from './nativo.js';
 import { checar, estaOcupado } from './checar.js';
 import { bandeja, marcar, sincronizarAvisos } from './avisos.js';
@@ -64,6 +65,9 @@ async function iniciar() {
     return; // en Safari sin instalar no se puede checar
   }
 
+  // Android: si ya se descargó una versión nueva, se cambia a ella (la app se recarga)
+  if (await aplicarActualizacionPendiente()) { cambiandoVersion = true; return; }
+
   registrarServiceWorker();
   await iniciarReloj();
 
@@ -79,6 +83,18 @@ async function iniciar() {
   if (params.has('sincronizar')) sincronizarAhora('notificacion');
   if (params.get('aviso')) abrirAvisoPorId(Number(params.get('aviso')));
   if (params.has('recibos')) ir('recibos');
+}
+
+/**
+ * Ya arrancó: Android conserva esta versión y busca si hay una más nueva.
+ * (Si se está cambiando a la versión nueva no se confirma nada: la nueva lo
+ * hace cuando arranque, así Android puede deshacerla si falla.)
+ */
+let cambiandoVersion = false;
+function despuesDeArrancar() {
+  if (cambiandoVersion) return;
+  confirmarArranque();
+  setTimeout(() => revisarActualizacion(), 8000);
 }
 
 /**
@@ -723,7 +739,7 @@ async function mostrarLogin(datos = {}) {
 
 function alEnviar() { /* los formularios manejan su propio submit */ }
 
-iniciar().catch((e) => {
+iniciar().then(despuesDeArrancar, (e) => {
   console.error(e);
   raiz.innerHTML = `<main class="instalar"><h1>No se pudo iniciar Celioh.</h1><p>${esc(e.message)}</p></main>`;
 }).finally(terminarArranque);

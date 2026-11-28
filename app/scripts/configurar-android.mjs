@@ -3,7 +3,8 @@
 // Es idempotente: puedes correrlo las veces que quieras (lo hacen los scripts de npm).
 //
 //  1. build.gradle: agrega la carpeta del motor JS del background runner (lo pide su documentación).
-//  2. AndroidManifest.xml: permisos de ubicación, notificaciones, biometría y red.
+//  2. AndroidManifest.xml: permisos de ubicación, notificaciones, biometría, cámara (selfie) y red.
+//  3. Plugin nativo de Celioh (nativo/CeliohNativo.java): ubicación falsa y actualización en vivo.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,6 +43,8 @@ const permisos = [
   '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
   '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
   '<uses-permission android:name="android.permission.USE_BIOMETRIC" />',
+  '<uses-permission android:name="android.permission.CAMERA" />',
+  '<uses-feature android:name="android.hardware.camera.front" android:required="false" />',
   '<uses-feature android:name="android.hardware.location.gps" android:required="false" />',
 ];
 const faltantes = permisos.filter((p) => !m.includes(p.match(/android:name="([^"]+)"/)[1]));
@@ -62,5 +65,31 @@ if (!m.includes('ACCESS_BACKGROUND_LOCATION')) {
   console.log('✓ AndroidManifest.xml: sin ubicación en segundo plano');
 }
 fs.writeFileSync(manifiesto, m);
+
+// 3) Plugin nativo
+const paquete = path.join(android, 'app', 'src', 'main', 'java', 'mx', 'celioh', 'app');
+fs.mkdirSync(paquete, { recursive: true });
+fs.copyFileSync(path.join(raiz, 'nativo', 'CeliohNativo.java'), path.join(paquete, 'CeliohNativo.java'));
+const actividad = path.join(paquete, 'MainActivity.java');
+let a = fs.existsSync(actividad) ? fs.readFileSync(actividad, 'utf8') : '';
+if (!a.includes('CeliohNativo')) {
+  a = `package mx.celioh.app;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(CeliohNativo.class); // antes de super.onCreate
+        super.onCreate(savedInstanceState);
+    }
+}
+`;
+  fs.writeFileSync(actividad, a);
+  console.log('✓ MainActivity: plugin CeliohNativo registrado');
+} else {
+  console.log('· MainActivity ya registraba CeliohNativo');
+}
 
 console.log('\nListo. Abre el proyecto con: npx cap open android');
