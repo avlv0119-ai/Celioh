@@ -3,8 +3,9 @@
  * Avisos para los colaboradores.
  * GET                       → lista con conteos de lectura (?categoria=aviso|correccion)
  * GET    ?id=N              → detalle con cada destinatario (leído / confirmado)
- * POST   { titulo, mensaje, importancia, requiere_confirmacion, audiencia,
- *          sede_id | departamento | empleados[], enviar_push, vigencia_dias }
+ * POST   { titulo, mensaje, imagenes[] (rutas de admin/archivos.php), importancia,
+ *          requiere_confirmacion, audiencia, sede_id | departamento | unidad | empleados[],
+ *          enviar_push, vigencia_dias }
  * POST   ?id=N { accion: "recordar" } → push a quienes no lo han leído (o confirmado)
  * DELETE ?id=N { motivo }   → retira el aviso (deja de verse en los teléfonos)
  */
@@ -33,6 +34,7 @@ function aviso_admin(array $a): array
         'id' => (int) $a['id'],
         'titulo' => $a['titulo'],
         'mensaje' => $a['mensaje'],
+        'imagenes' => imagenes_publicas($a['imagenes'] ?? null),
         'importancia' => $a['importancia'],
         'requiere_confirmacion' => (bool) $a['requiere_confirmacion'],
         'categoria' => $a['categoria'],
@@ -51,18 +53,19 @@ function aviso_admin(array $a): array
 
 // ---------------------------------------------------------------------------
 if ($m === 'GET' && $id === null) {
-    $categoria = ($_GET['categoria'] ?? 'aviso') === 'correccion' ? 'correccion' : 'aviso';
+    // «Automáticos» = correcciones de checadas y avisos de recibos de nómina
+    $categorias = ($_GET['categoria'] ?? 'aviso') === 'correccion' ? ['correccion', 'nomina'] : ['aviso'];
     $lista = filas(
         'SELECT a.*, adm.nombre AS autor, COUNT(d.empleado_id) AS destinatarios,
                 SUM(d.leido_en IS NOT NULL) AS leidos, SUM(d.confirmado_en IS NOT NULL) AS confirmados
            FROM avisos a
            LEFT JOIN administradores adm ON adm.id = a.creado_por
            LEFT JOIN avisos_destinatarios d ON d.aviso_id = a.id
-          WHERE a.organizacion_id = ? AND a.categoria = ?
+          WHERE a.organizacion_id = ? AND a.categoria IN (' . implode(',', array_fill(0, count($categorias), '?')) . ')
           GROUP BY a.id
           ORDER BY a.id DESC
           LIMIT 100',
-        [$org, $categoria]
+        array_merge([$org], $categorias)
     );
     responder(['avisos' => array_map('aviso_admin', $lista)]);
 }
@@ -104,7 +107,7 @@ if ($m === 'POST' && $id === null) {
     $mensaje = (string) texto($d, 'mensaje', AVISO_MENSAJE_MAX, true);
     $importancia = ($d['importancia'] ?? 'normal') === 'importante' ? 'importante' : 'normal';
     $audiencia = (string) ($d['audiencia'] ?? '');
-    if (!in_array($audiencia, ['todos', 'sede', 'departamento', 'personas'], true)) {
+    if (!in_array($audiencia, ['todos', 'sede', 'departamento', 'unidad', 'personas'], true)) {
         fallar('Elige a quién va dirigido el aviso.', 422, ['campo' => 'audiencia']);
     }
     $detalle = null;
@@ -117,6 +120,9 @@ if ($m === 'POST' && $id === null) {
     } elseif ($audiencia === 'departamento') {
         $valor = (string) texto($d, 'departamento', 80, true);
         $detalle = $valor;
+    } elseif ($audiencia === 'unidad') {
+        $valor = (string) texto($d, 'unidad', 120, true);
+        $detalle = 'Unidad ' . $valor;
     } elseif ($audiencia === 'personas') {
         $valor = (array) ($d['empleados'] ?? []);
     }
@@ -127,12 +133,14 @@ if ($m === 'POST' && $id === null) {
     if ($audiencia === 'personas') {
         $detalle = count($ids) === 1 ? (string) valor('SELECT nombre FROM empleados WHERE id = ?', [$ids[0]]) : count($ids) . ' personas';
     }
+    $imagenes = imagenes_de_aviso($org, $d['imagenes'] ?? []);
     $vigencia = (int) ($d['vigencia_dias'] ?? 0);
     $expira = $vigencia > 0 ? ahora_utc('+' . min($vigencia, 365) . ' days') : null;
 
     $avisoId = crear_aviso($org, [
         'titulo' => $titulo,
         'mensaje' => $mensaje,
+        'imagenes' => $imagenes,
         'importancia' => $importancia,
         'requiere_confirmacion' => !empty($d['requiere_confirmacion']),
         'audiencia' => $audiencia,
@@ -141,11 +149,12 @@ if ($m === 'POST' && $id === null) {
     ], $ids, (int) $admin['id']);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'aviso.enviar', 'aviso', $avisoId, null, null, [
         'titulo' => $titulo, 'audiencia' => $audiencia, 'detalle' => $detalle, 'destinatarios' => count($ids),
-        'importancia' => $importancia, 'requiere_confirmacion' => !empty($d['requiere_confirmacion']),
+        'importancia' => $importancia, 'requiere_confirmacion' => !empty($d['requiere_confirmacion']), 'imagenes' => count($imagenes),
     ]);
     $push = ['enviados' => 0, 'entregados' => 0];
     if (!empty($d['enviar_push'])) {
-        $push = notificar_aviso($org, $avisoId, $ids, ($importancia === 'importante' ? '⚠ ' : '') . $titulo, $mensaje);
+        $push = notificar_aviso($org, $avisoId, $ids, ($importancia === 'importante' ? '⚠ ' : '') . $titulo, $mensaje,
+            $imagenes ? url_imagen($imagenes[0]['archivo']) : null);
     }
     responder(['id' => $avisoId, 'destinatarios' => count($ids), 'push' => $push, 'push_configurado' => wp_configurado()], 201);
 }

@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/webpush.php';
+require_once __DIR__ . '/archivos.php';
 
 const AVISO_TITULO_MAX = 120;
 const AVISO_MENSAJE_MAX = 2000;
+const AVISO_IMAGENES_MAX = 4;
 
 /** IDs de colaboradores activos según la audiencia elegida. */
 function empleados_de_audiencia(int $orgId, string $audiencia, $valor): array
@@ -17,6 +19,8 @@ function empleados_de_audiencia(int $orgId, string $audiencia, $valor): array
             return array_map('intval', array_column(filas('SELECT id FROM empleados WHERE organizacion_id = ? AND activo = 1 AND sede_id = ?', [$orgId, (int) $valor]), 'id'));
         case 'departamento':
             return array_map('intval', array_column(filas('SELECT id FROM empleados WHERE organizacion_id = ? AND activo = 1 AND departamento = ?', [$orgId, (string) $valor]), 'id'));
+        case 'unidad':
+            return array_map('intval', array_column(filas('SELECT id FROM empleados WHERE organizacion_id = ? AND activo = 1 AND unidad = ?', [$orgId, (string) $valor]), 'id'));
         case 'personas':
             $ids = array_values(array_unique(array_filter(array_map('intval', (array) $valor))));
             if (!$ids) {
@@ -36,10 +40,11 @@ function empleados_de_audiencia(int $orgId, string $audiencia, $valor): array
 function crear_aviso(int $orgId, array $a, array $empleadoIds, ?int $adminId): int
 {
     q(
-        'INSERT INTO avisos (organizacion_id, titulo, mensaje, importancia, requiere_confirmacion, categoria, audiencia,
+        'INSERT INTO avisos (organizacion_id, titulo, mensaje, imagenes, importancia, requiere_confirmacion, categoria, audiencia,
                              audiencia_detalle, creado_por, expira_en)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [$orgId, $a['titulo'], $a['mensaje'], $a['importancia'] ?? 'normal', !empty($a['requiere_confirmacion']) ? 1 : 0,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [$orgId, $a['titulo'], $a['mensaje'], !empty($a['imagenes']) ? json_encode($a['imagenes'], JSON_UNESCAPED_SLASHES) : null,
+         $a['importancia'] ?? 'normal', !empty($a['requiere_confirmacion']) ? 1 : 0,
          $a['categoria'] ?? 'aviso', $a['audiencia'] ?? 'personas', $a['audiencia_detalle'] ?? null, $adminId, $a['expira_en'] ?? null]
     );
     $id = (int) db()->lastInsertId();
@@ -54,16 +59,41 @@ function crear_aviso(int $orgId, array $a, array $empleadoIds, ?int $adminId): i
     return $id;
 }
 
+/**
+ * Imágenes del aviso validadas: solo archivos subidos por esta empresa.
+ * Recibe las rutas («archivo») que devolvió admin/archivos.php.
+ */
+function imagenes_de_aviso(int $orgId, $lista): array
+{
+    $l = [];
+    foreach (array_slice(array_values(array_filter((array) $lista)), 0, AVISO_IMAGENES_MAX) as $x) {
+        $rel = is_array($x) ? (string) ($x['archivo'] ?? '') : (string) $x;
+        if (!str_starts_with($rel, $orgId . '/avisos/') || !ruta_archivo($rel)) {
+            fallar('Una de las imágenes no es válida. Vuelve a subirla.', 422, ['campo' => 'imagenes']);
+        }
+        $info = @getimagesize(ruta_archivo($rel));
+        $l[] = ['archivo' => $rel, 'ancho' => $info ? $info[0] : null, 'alto' => $info ? $info[1] : null];
+    }
+    return $l;
+}
+
+/** Imágenes guardadas en el aviso, con su URL. */
+function imagenes_publicas(?string $json): array
+{
+    $l = $json ? (json_decode($json, true) ?: []) : [];
+    return array_map(fn($i) => ['url' => url_imagen($i['archivo']), 'ancho' => $i['ancho'] ?? null, 'alto' => $i['alto'] ?? null], $l);
+}
+
 /** Manda la notificación push del aviso y guarda el conteo. */
-function notificar_aviso(int $orgId, int $avisoId, array $empleadoIds, string $titulo, string $mensaje): array
+function notificar_aviso(int $orgId, int $avisoId, array $empleadoIds, string $titulo, string $mensaje, ?string $imagen = null, ?string $url = null): array
 {
     $cuerpo = mb_strlen($mensaje) > 160 ? mb_substr($mensaje, 0, 157) . '…' : $mensaje;
     $r = wp_enviar_a_empleados($orgId, $empleadoIds, [
         'titulo' => $titulo,
         'cuerpo' => $cuerpo,
-        'url' => './?aviso=' . $avisoId,
+        'url' => $url ?? './?aviso=' . $avisoId,
         'etiqueta' => 'aviso-' . $avisoId,
-    ], 'aviso');
+    ] + ($imagen ? ['imagen' => $imagen] : []), 'aviso');
     q('UPDATE avisos SET push_enviados = push_enviados + ?, push_entregados = push_entregados + ? WHERE id = ?',
         [$r['enviados'], $r['entregados'], $avisoId]);
     return $r;
@@ -92,6 +122,7 @@ function aviso_para_empleado(array $r): array
         'id' => (int) $r['id'],
         'titulo' => $r['titulo'],
         'mensaje' => $r['mensaje'],
+        'imagenes' => imagenes_publicas($r['imagenes'] ?? null),
         'importancia' => $r['importancia'],
         'requiere_confirmacion' => (bool) $r['requiere_confirmacion'],
         'categoria' => $r['categoria'],

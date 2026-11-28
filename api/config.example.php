@@ -45,6 +45,15 @@ return [
     'token_empleado_dias' => 30,   // se renueva con cada sincronización
     'token_admin_horas'   => 8,
 
+    // Carpeta donde se guardan imágenes de avisos y recibos de nómina (XML/PDF).
+    // Vacío = api/archivos (la web no puede abrirla: se crea con su .htaccess).
+    // Si tu hosting lo permite, usa una carpeta fuera de public_html, p. ej. '/home/u123456789/celioh-archivos'.
+    'almacen' => '',
+
+    // Clave para firmar los enlaces de descarga de recibos (vencen en 15 min).
+    // Vacío = se deriva de tus otras claves. Si la cambias, los enlaces abiertos dejan de servir.
+    'secreto' => '',
+
     // true solo para pruebas: muestra el detalle de los errores
     'depuracion' => false,
 ];
