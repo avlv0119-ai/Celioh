@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.3.0';
+const VERSION = 'celioh-1.4.0';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -27,6 +27,7 @@ const ARCHIVOS = [
   'img/icons/apple-touch-icon.png',
   'vendor/capacitor.js',
   'js/app.js',
+  'js/animaciones.js',
   'js/avisos.js',
   'js/api.js',
   'js/biometria.js',

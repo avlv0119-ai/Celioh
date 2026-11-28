@@ -123,6 +123,16 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] Abre ese aviso una vez con internet y luego en modo avión. **Esperado:** las imágenes se siguen viendo.
 - [ ] Intenta subir un archivo que no sea imagen (PDF, SVG). **Esperado:** no lo acepta.
 
+### Flujos y animaciones
+- [ ] **Hub → Avisos → Flujos → Bienvenida a nuevo ingreso.** Cambia la hora a 2 minutos después de ahora y actívalo. Da de alta a alguien con fecha de ingreso de hoy. **Esperado:**
+  - A esa hora le llega «¡Bienvenido a …, <su nombre>!» con la mano que saluda.
+  - Al día siguiente le llega «Cómo registrar tu entrada».
+  - Nadie más lo recibe y no se repite.
+- [ ] **Recordatorio cada semana:** elige hoy y una hora cercana. **Esperado:** llega una vez a la hora; en pausa no llega.
+- [ ] Manda un aviso con **Celebración**. **Esperado:** al abrirlo en la app sale confeti; con «Reducir movimiento» activado, se ve fijo.
+- [ ] En la app, cambia de pantalla. **Esperado:** las secciones entran suavemente.
+- [ ] Intenta pellizcar o hacer doble toque para acercar en iPhone y Android. **Esperado:** no hace zoom.
+
 ### Recibos de nómina
 - [ ] Pide a tu contador los **XML y PDF timbrados** de una quincena. En **Hub → Recibos de nómina → Subir recibos**, elígelos todos. **Esperado:** la revisión asigna cada uno a su colaborador y explica los que no se encontraron (agrega su RFC en su ficha y vuelve a subirlos).
 - [ ] Sube. **Esperado:** a cada colaborador le llega «Ya está tu recibo de nómina».
@@ -173,7 +183,9 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 
 | Prueba | Resultado |
 |---|---|
-| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` + `pruebas/recibos.test.mjs` + `pruebas/version.test.mjs` (50 casos) | ✅ 50/50 |
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` + `pruebas/recibos.test.mjs` + `pruebas/version.test.mjs` + `pruebas/flujos.test.mjs` (56 casos) | ✅ 56/56 |
+| `pruebas/flujos.test.mjs` (API): bienvenida personalizada por días y una sola vez, alta posterior sin cron, recurrente en su fecha, pausa, animaciones | ✅ |
+| `pruebas/flujos.e2e.cjs`: plantillas, editor con vista previa animada, flujo recurrente con próximo envío, aviso con confeti, el nuevo ingreso recibe su bienvenida animada, viewport y gestos sin zoom | ✅ |
 | `pruebas/recibos.e2e.cjs`: aviso con imagen para una unidad (solo le llega a esa unidad), subir XML+PDF con revisión (sin colaborador, PDF sobrante, sin PDF), aviso automático, recibo en la app (detalle, PDF, acuse, sin internet) y acuse en el Hub | ✅ |
 | `pruebas/version.test.mjs`: misma versión en config.js, sw.js y el Hub; todos los módulos del Hub en su import map | ✅ |
 | Navegador con archivos de una versión vieja en caché (7 días, como el hosting antes) que abre el Hub actualizado: con 1.2.3 seguía viendo el Hub viejo; con 1.2.4 carga la versión nueva a la primera | ✅ |

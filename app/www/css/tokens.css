@@ -150,3 +150,51 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Animaciones de avisos (app y vista previa del Hub) — js/animaciones.js
+   ========================================================================== */
+.anima { position: relative; height: 104px; display: grid; place-items: center; pointer-events: none; overflow: visible; }
+.anima__emoji { font-size: 60px; line-height: 1; display: inline-block; filter: drop-shadow(0 6px 10px rgba(31, 42, 53, 0.15)); }
+
+.anima--saludo .anima__emoji { transform-origin: 70% 85%; animation: anima-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both, anima-saludo 1.4s ease-in-out 0.45s 2; }
+@keyframes anima-saludo {
+  0%, 100% { transform: rotate(0); } 15% { transform: rotate(16deg); } 30% { transform: rotate(-8deg); }
+  45% { transform: rotate(16deg); } 60% { transform: rotate(-4deg); } 75% { transform: rotate(10deg); }
+}
+
+.anima--celebracion .anima__emoji { animation: anima-pop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.anima__confeti {
+  position: absolute; left: 50%; top: 50%; width: 7px; height: 11px; border-radius: 2px; background: var(--c);
+  opacity: 0; animation: anima-confeti 1.5s cubic-bezier(0.15, 0.7, 0.3, 1) var(--d) both;
+}
+@keyframes anima-confeti {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(0) scale(0.4); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 40px)) rotate(var(--r)) scale(1); }
+}
+
+.anima--destellos .anima__emoji { animation: anima-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both, anima-latido 1.2s ease-in-out 0.5s 3; }
+.anima__chispa {
+  position: absolute; left: 50%; top: 50%; font-style: normal; font-size: 20px; color: var(--sunlight-600, #C9A93E);
+  transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(0); animation: anima-chispa 1s ease-in-out var(--d) 3 both;
+}
+@keyframes anima-chispa { 0%, 100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(0); opacity: 0; } 50% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1) rotate(45deg); opacity: 1; } }
+@keyframes anima-latido { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+.anima--cohete .anima__emoji { animation: anima-cohete 1.2s cubic-bezier(0.2, 0.8, 0.3, 1) both, anima-flotar 2.4s ease-in-out 1.2s 2; }
+.anima__estela {
+  position: absolute; left: 50%; top: 50%; width: 70px; height: 6px; border-radius: 3px; transform-origin: right center;
+  background: linear-gradient(90deg, transparent, rgba(201, 169, 62, 0.7)); opacity: 0;
+  transform: translate(-110%, 20px) rotate(-35deg); animation: anima-estela 1.2s ease-out both;
+}
+@keyframes anima-cohete { 0% { transform: translate(-90px, 60px) scale(0.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(0, 0) scale(1); } }
+@keyframes anima-estela { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes anima-flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+
+@keyframes anima-pop { 0% { transform: scale(0.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+/* Entradas suaves (app y Hub) */
+@keyframes celioh-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes celioh-aparece { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes celioh-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }

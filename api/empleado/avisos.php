@@ -8,6 +8,7 @@
  */
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/avisos.php';
+require __DIR__ . '/../lib/flujos.php';
 
 $m = metodo('GET', 'POST');
 $emp = requerir_empleado();
@@ -41,6 +42,13 @@ if ($m === 'POST') {
         )->rowCount();
     }
     responder(['actualizadas' => $hechas, 'sin_leer' => sin_leer((int) $emp['id'], (int) $emp['organizacion_id'])]);
+}
+
+// Pasos de bienvenida que ya le tocan (por si el cron no ha corrido); sin push: la app ya está abierta
+try {
+    ejecutar_flujos((int) $emp['organizacion_id'], (int) $emp['id'], false);
+} catch (Throwable $e) {
+    error_log('[celioh flujos] ' . $e->getMessage());
 }
 
 $where = 'd.empleado_id = ? AND a.organizacion_id = ? AND a.retirado_en IS NULL

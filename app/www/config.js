@@ -16,7 +16,7 @@
 self.CELIOH = {
   API_URL: '',
   EMPRESA: '',
-  VERSION: '1.3.0',
+  VERSION: '1.4.0',
 };
 
 (function () {

@@ -96,6 +96,7 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 > - `001_avisos.sql`: avisos y notificaciones.
 > - `002_ficha_y_horarios.sql`: ficha del colaborador y horarios por día.
 > - `003_imagenes_unidad_recibos.sql`: avisos con imágenes y por unidad, y recibos de nómina.
+> - `004_flujos_animaciones.sql`: flujos automáticos de avisos y animación al abrir un aviso.
 >
 > Si importas `schema.sql` por primera vez, no hace falta ninguna.
 
@@ -449,6 +450,26 @@ La puntualidad, las horas esperadas, el estado de hoy en el Hub y «Mi horario»
   - **Retirar**: deja de verse en los teléfonos y se conservan las lecturas.
   - Todo queda en Auditoría.
 - **Avisos automáticos:** cuando RH ajusta, anula o agrega una checada, el colaborador recibe un aviso con el cambio y el motivo. Se ven en la pestaña «Automáticos».
+
+### Flujos automáticos de avisos (Hub → Avisos → Flujos)
+Avisos que se mandan solos. Hay plantillas listas para empezar:
+- **Bienvenida a nuevo ingreso:** una serie de avisos (hasta 10), cada uno en un día contado desde la **fecha de ingreso** de cada persona; si no tiene fecha, cuenta desde su alta en Celioh. Ejemplo: día 0 «¡Bienvenido!», día 1 «Cómo checar» y día 7 «Tu primera semana».
+- **Recurrente:** un aviso todos los días, cada semana (un día) o cada mes (del 1 al 28), a la hora elegida.
+- Para todo el equipo, una sede, una unidad o un departamento. Cada aviso del flujo puede llevar imágenes, animación, «Importante» y «Enterado».
+- En el título y el mensaje, `{nombre}` se cambia por el nombre de la persona y `{empresa}` por el de la empresa.
+
+**Cómo se envían:**
+- Nunca se manda lo que tocaba antes de activar el flujo, salvo que marques «Incluir a quienes ingresaron en los últimos 7 días». Al reanudar un flujo en pausa, tampoco se manda lo que tocó durante la pausa.
+- Cada aviso llega **una sola vez** por persona (bienvenida) o por fecha (recurrente), aunque varios procesos revisen al mismo tiempo.
+- Revisan qué toca: el cron (cada 15 min; el mismo de `recordatorio_corte.php` ya lo hace), el Hub al abrir Avisos y la app de cada persona al pedir su bandeja.
+- Sin cron, la bienvenida llega igual cuando la persona abre la app, pero la notificación al teléfono y los recurrentes a su hora necesitan el cron.
+- Prueba sin esperar: `php api/cron/flujos.php --empresa=demo --ahora=2026-12-01T15:00Z`.
+
+### Animaciones
+- Cualquier aviso (o aviso de un flujo) puede abrirse con una animación pequeña: 👋 bienvenida, 🎉 celebración (confeti), ✨ destellos o 🚀 cohete. El Hub la muestra en la vista previa.
+- La app y el Hub tienen transiciones suaves al cambiar de pantalla, al abrir hojas y diálogos, y en las listas.
+- Todo se apaga si el teléfono o la computadora tienen activado «Reducir movimiento».
+- **Sin zoom en la app** (iPhone y Android): no se puede pellizcar ni hacer doble toque para acercar. El tamaño de letra del teléfono se sigue respetando.
 
 ### Recibos de nómina
 **Celioh no timbra.** Timbrar un CFDI de nómina solo lo puede hacer un PAC autorizado por el SAT, y todos cobran por timbre. Celioh guarda y muestra los recibos que **ya timbró** tu sistema de nómina o tu contador.

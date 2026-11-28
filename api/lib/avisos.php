@@ -40,10 +40,11 @@ function empleados_de_audiencia(int $orgId, string $audiencia, $valor): array
 function crear_aviso(int $orgId, array $a, array $empleadoIds, ?int $adminId): int
 {
     q(
-        'INSERT INTO avisos (organizacion_id, titulo, mensaje, imagenes, importancia, requiere_confirmacion, categoria, audiencia,
+        'INSERT INTO avisos (organizacion_id, titulo, mensaje, imagenes, animacion, importancia, requiere_confirmacion, categoria, audiencia,
                              audiencia_detalle, creado_por, expira_en)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$orgId, $a['titulo'], $a['mensaje'], !empty($a['imagenes']) ? json_encode($a['imagenes'], JSON_UNESCAPED_SLASHES) : null,
+         $a['animacion'] ?? null,
          $a['importancia'] ?? 'normal', !empty($a['requiere_confirmacion']) ? 1 : 0,
          $a['categoria'] ?? 'aviso', $a['audiencia'] ?? 'personas', $a['audiencia_detalle'] ?? null, $adminId, $a['expira_en'] ?? null]
     );
@@ -123,6 +124,7 @@ function aviso_para_empleado(array $r): array
         'titulo' => $r['titulo'],
         'mensaje' => $r['mensaje'],
         'imagenes' => imagenes_publicas($r['imagenes'] ?? null),
+        'animacion' => $r['animacion'] ?? null,
         'importancia' => $r['importancia'],
         'requiere_confirmacion' => (bool) $r['requiere_confirmacion'],
         'categoria' => $r['categoria'],

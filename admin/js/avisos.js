@@ -2,6 +2,16 @@
 
 import { api, esc, icono, iniciales, fmtFechaHora, fmtRelativo, fmtNum, dialogo, confirmar, aviso, mostrarErrorForm, cargando, vacio, errorEstado, prepararImagen } from './comun.js';
 import { catalogos, recargarCatalogos } from './hub.js';
+import { ANIMACIONES, animacionHtml } from '../../js/animaciones.js';
+
+/** Selector de animación (lo usan los avisos y los flujos). */
+export function selectorAnimacion(nombre, actual = '') {
+  return `<div class="anim-opciones" role="radiogroup" aria-label="Animación al abrirlo">
+    <label class="anim-opcion"><input type="radio" name="${nombre}" value="" ${!actual ? 'checked' : ''}><span><b aria-hidden="true">—</b>Ninguna</span></label>
+    ${Object.entries(ANIMACIONES).map(([k, a]) => `<label class="anim-opcion"><input type="radio" name="${nombre}" value="${k}" ${actual === k ? 'checked' : ''}>
+      <span><b aria-hidden="true">${a.emoji}</b>${a.nombre}</span></label>`).join('')}
+  </div>`;
+}
 
 const IMAGENES_MAX = 4;
 const AUDIENCIAS = {
@@ -20,6 +30,7 @@ export async function montar(cont) {
       <div class="filtros-linea">
         <div class="segmento" role="group" aria-label="Tipo de aviso">
           <button type="button" data-categoria="aviso" aria-pressed="true">Enviados</button>
+          <button type="button" data-categoria="flujos" aria-pressed="false">Flujos</button>
           <button type="button" data-categoria="correccion" aria-pressed="false">Automáticos</button>
         </div>
         <button type="button" class="btn btn--primario" data-nuevo>${icono('megaphone', { tam: 20 })}<span>Nuevo aviso</span></button>
@@ -29,6 +40,10 @@ export async function montar(cont) {
   const lista = cont.querySelector('[data-lista]');
 
   async function cargar() {
+    if (estado.categoria === 'flujos') {
+      const { montarFlujos } = await import('./flujos.js');
+      return montarFlujos(lista, { pushConfigurado: estado.pushConfigurado });
+    }
     try {
       const r = await api(`admin/avisos.php?categoria=${estado.categoria}`);
       estado.avisos = r.avisos;
@@ -137,6 +152,7 @@ export async function montar(cont) {
             <label class="campo"><span class="campo__etiqueta">Vigencia</span>
               <select class="campo__input" name="vigencia_dias"><option value="0">Sin vencimiento</option><option value="1">1 día</option><option value="7">7 días</option><option value="30">30 días</option></select></label>
           </div>
+          <div class="campo"><span class="campo__etiqueta">Animación al abrirlo <span class="opcional">(se ve en la app)</span></span>${selectorAnimacion('animacion')}</div>
           <label class="check"><input type="checkbox" name="requiere_confirmacion"><span><strong>Pedir confirmación de enterado</strong><br><small class="texto-sec">Cada persona toca «Enterado» y tú ves quién confirmó.</small></span></label>
           <label class="check"><input type="checkbox" name="enviar_push" checked><span><strong>Enviar notificación al teléfono</strong><br>
             <small class="texto-sec">${estado.pushConfigurado
@@ -153,6 +169,7 @@ export async function montar(cont) {
               <span data-vista="corto">Primeras líneas del mensaje…</span>
             </div>
             <div class="telefono__bandeja">
+              <div data-vista="anima"></div>
               <span class="badge badge--err" data-vista="importante" hidden>${icono('triangulo')}Importante</span>
               <strong data-vista="titulo2">Título del aviso</strong>
               <p data-vista="mensaje">Aquí aparecerá el mensaje completo.</p>
@@ -200,6 +217,10 @@ export async function montar(cont) {
     };
     form.addEventListener('input', actualizar);
     form.addEventListener('change', actualizar);
+    // La animación se vuelve a reproducir al elegirla
+    form.addEventListener('change', (e) => {
+      if (e.target.name === 'animacion') el.querySelector('[data-vista="anima"]').innerHTML = animacionHtml(e.target.value);
+    });
 
     // Imágenes: se achican en el navegador y se suben al elegirlas
     const caja = el.querySelector('[data-imagenes]');
@@ -258,6 +279,7 @@ export async function montar(cont) {
         imagenes: imagenes.filter((i) => i.archivo).map((i) => i.archivo),
         empleados: [...form.querySelectorAll('[name=empleados]:checked')].map((x) => Number(x.value)),
         importancia: form.importancia.value,
+        animacion: form.animacion.value || null,
         requiere_confirmacion: form.requiere_confirmacion.checked,
         enviar_push: form.enviar_push.checked,
         vigencia_dias: Number(form.vigencia_dias.value),

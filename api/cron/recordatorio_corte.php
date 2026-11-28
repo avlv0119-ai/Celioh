@@ -21,6 +21,15 @@ if (PHP_SAPI !== 'cli') {
 
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/webpush.php';
+require_once __DIR__ . '/../lib/flujos.php';
+
+// Este mismo cron también ejecuta los flujos automáticos de avisos
+try {
+    $n = ejecutar_flujos();
+    if ($n) echo '[' . gmdate('Y-m-d H:i:s') . " UTC] Flujos: {$n} aviso(s) enviado(s).\n";
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Flujos: ' . $e->getMessage() . "\n");
+}
 
 $opts = getopt('', ['forzar', 'empresa:', 'simular']);
 $forzar = isset($opts['forzar']);

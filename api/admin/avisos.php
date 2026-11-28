@@ -11,6 +11,7 @@
  */
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/avisos.php';
+require __DIR__ . '/../lib/flujos.php';
 
 $m = metodo('GET', 'POST', 'DELETE');
 $admin = requerir_admin();
@@ -35,6 +36,7 @@ function aviso_admin(array $a): array
         'titulo' => $a['titulo'],
         'mensaje' => $a['mensaje'],
         'imagenes' => imagenes_publicas($a['imagenes'] ?? null),
+        'animacion' => $a['animacion'] ?? null,
         'importancia' => $a['importancia'],
         'requiere_confirmacion' => (bool) $a['requiere_confirmacion'],
         'categoria' => $a['categoria'],
@@ -53,8 +55,9 @@ function aviso_admin(array $a): array
 
 // ---------------------------------------------------------------------------
 if ($m === 'GET' && $id === null) {
-    // «Automáticos» = correcciones de checadas y avisos de recibos de nómina
-    $categorias = ($_GET['categoria'] ?? 'aviso') === 'correccion' ? ['correccion', 'nomina'] : ['aviso'];
+    ejecutar_flujos_si_toca($org); // por si el cron no está configurado
+    // «Automáticos» = correcciones de checadas, recibos de nómina y flujos
+    $categorias = ($_GET['categoria'] ?? 'aviso') === 'correccion' ? ['correccion', 'nomina', 'flujo'] : ['aviso'];
     $lista = filas(
         'SELECT a.*, adm.nombre AS autor, COUNT(d.empleado_id) AS destinatarios,
                 SUM(d.leido_en IS NOT NULL) AS leidos, SUM(d.confirmado_en IS NOT NULL) AS confirmados
@@ -141,6 +144,7 @@ if ($m === 'POST' && $id === null) {
         'titulo' => $titulo,
         'mensaje' => $mensaje,
         'imagenes' => $imagenes,
+        'animacion' => animacion_valida($d['animacion'] ?? null),
         'importancia' => $importancia,
         'requiere_confirmacion' => !empty($d['requiere_confirmacion']),
         'audiencia' => $audiencia,

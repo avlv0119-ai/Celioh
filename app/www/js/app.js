@@ -15,6 +15,7 @@ import { debeInstalar, esNativo } from './plataforma.js';
 import { iniciarNativo } from './nativo.js';
 import { checar, estaOcupado } from './checar.js';
 import { bandeja, marcar, sincronizarAvisos } from './avisos.js';
+import { animacionHtml } from './animaciones.js';
 import { misRecibos, sincronizarRecibos, marcarVisto, confirmarRecibido, enlace, enlaceVigente } from './recibos.js';
 import {
   marco, vistaInicio, vistaJornada, vistaHistorial, vistaPerfil, vistaLogin, vistaInstalar, vistaAvisos, vistaRecibos, hojaRecibo,
@@ -80,6 +81,25 @@ async function iniciar() {
   if (params.has('recibos')) ir('recibos');
 }
 
+/**
+ * Sin zoom en la app (iPhone y Android): el viewport ya lo pide, pero Safari en
+ * iOS ignora «user-scalable=no», así que también se bloquean los gestos de
+ * pellizco y el doble toque. El tamaño de letra del teléfono se sigue respetando.
+ */
+function bloquearZoom() {
+  const cancelar = (e) => e.preventDefault();
+  document.addEventListener('gesturestart', cancelar, { passive: false });
+  document.addEventListener('gesturechange', cancelar, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  let ultimo = 0;
+  document.addEventListener('touchend', (e) => {
+    const ahora = Date.now();
+    if (ahora - ultimo < 300 && !e.target.closest('input, textarea, select')) e.preventDefault();
+    ultimo = ahora;
+  }, { passive: false });
+}
+bloquearZoom();
+
 async function cargarLogo() {
   try {
     const r = await fetch('img/logo.svg');
@@ -112,6 +132,7 @@ async function entrar() {
   E.recibos = (await misRecibos()).lista;
   await recargarLocales();
   render();
+  animarVista();
 
   escucharEventos();
   iniciarNativo({ alRecuperarRed: () => alCambiarRed(true) });
@@ -286,10 +307,20 @@ function tic() {
   set('[data-reloj="fecha"]', fmtDiaMes(ahora, E.tz));
 }
 
+/** Entrada suave de la pantalla (solo al cambiar de pantalla, no en cada repintado). */
+function animarVista() {
+  const v = document.getElementById('vista');
+  if (!v) return;
+  v.classList.remove('vista--entra');
+  void v.offsetWidth; // reinicia la animación
+  v.classList.add('vista--entra');
+}
+
 function ir(vista) {
   if (E.vista === vista) return;
   E.vista = vista;
   render();
+  animarVista();
   window.scrollTo(0, 0);
   const v = document.getElementById('vista');
   if (v) v.focus({ preventScroll: true });
@@ -476,7 +507,7 @@ function mostrarAviso(id) {
   const pideEnterado = a.requiere_confirmacion && !a.confirmado_ms;
   const h = abrirHoja(`
     <article class="detalle aviso-hoja">
-      <span class="aviso-hoja__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : a.categoria === 'nomina' ? 'receipt' : 'megaphone', { tam: 26 })}</span>
+      ${a.animacion ? animacionHtml(a.animacion) : `<span class="aviso-hoja__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : a.categoria === 'nomina' ? 'receipt' : 'megaphone', { tam: 26 })}</span>`}
       <h2>${esc(a.titulo)}</h2>
       <p class="aviso-hoja__meta">${esc(a.autor)} · ${esc(capitalizar(fmtFechaLarga(a.creado_ms, E.tz)))}, ${esc(fmtHora(a.creado_ms, E.tz))}</p>
       ${a.importancia === 'importante' ? `<span class="badge badge--err">${icono('triangulo')}Importante</span>` : ''}
