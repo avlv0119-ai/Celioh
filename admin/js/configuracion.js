@@ -3,8 +3,9 @@
 import { api, esc, icono, aviso, confirmar, mostrarErrorForm, cargando, errorEstado, fmtFechaLarga, fmtHora, DIAS, sesion, guardarSesion } from './comun.js';
 import { catalogos, recargarCatalogos, actualizarCorte } from './hub.js';
 import { montarAdministradores } from './cuentas.js';
+import { montarSistema } from './sistema.js';
 
-export async function montar(cont) {
+export async function montar(cont, params = {}) {
   cont.innerHTML = `
     <div class="pagina-cab"><div><h1>Configuración</h1><p>Reglas de tu empresa. Los teléfonos reciben los cambios al sincronizar.</p></div></div>
     <div data-cuerpo>${cargando()}</div>`;
@@ -54,8 +55,22 @@ export async function montar(cont) {
               <input class="campo__input" type="number" name="tolerancia_reloj_min" min="1" max="120" value="${k.tolerancia_reloj_min}"></label>
           </div>
           <p class="texto-sec">Si la hora del teléfono se desvía más que la tolerancia, la checada se guarda pero se marca como sospechosa.</p>
+          <label class="check"><input type="checkbox" name="foto_home_office" ${k.foto_home_office ? 'checked' : ''}><span><strong>Pedir selfie al checar en home office</strong><br>
+            <small class="texto-sec">Para quienes trabajan en sitio se activa en cada sede. La foto solo la ve RH; avisa a tu equipo antes (aviso de privacidad).</small></span></label>
           <p class="form__error" role="alert"></p>
           <div class="form__acciones"><button type="submit" class="btn btn--primario">Guardar políticas</button></div>
+        </form>
+
+        <form class="tarjeta form" data-form="nomina" novalidate>
+          <div class="tarjeta__cab"><h2>${icono('calculator', { tam: 22 })} Prenómina y días de descanso</h2></div>
+          <label class="campo"><span class="campo__etiqueta">Horas extra: contar desde (minutos de más en el día)</span>
+            <input class="campo__input" type="number" name="extra_minimo_min" min="0" max="120" step="5" value="${k.extra_minimo_min}"></label>
+          <p class="texto-sec">Si alguien se queda 10 minutos de más no cuenta como extra; desde este mínimo sí. Las primeras 9 h de la semana van dobles y el resto triples (LFT).</p>
+          <label class="campo"><span class="campo__etiqueta">Días de descanso propios de la empresa <span class="opcional">(además de los de ley)</span></span>
+            <textarea class="campo__input" name="festivos_extra" rows="2" placeholder="2026-12-24, 2026-12-31">${esc(k.festivos_extra.join(', '))}</textarea></label>
+          <p class="texto-sec">Fechas separadas por coma (año-mes-día). Los de ley (1 ene, 1er lunes de feb, 3er lunes de mar, 1 may, 16 sep, 3er lunes de nov, 25 dic y el cambio de Presidente) ya se toman en cuenta.</p>
+          <p class="form__error" role="alert"></p>
+          <div class="form__acciones"><button type="submit" class="btn btn--primario">Guardar</button></div>
         </form>
 
         <form class="tarjeta form" data-form="empresa" novalidate>
@@ -87,6 +102,8 @@ export async function montar(cont) {
           </form>
         </section>
 
+        <section class="tarjeta tarjeta--ancha" data-sistema id="sistema"></section>
+
         <section class="tarjeta tarjeta--ancha" data-admins>
           <div class="tarjeta__cab">
             <div><h2>${icono('users', { tam: 22 })} Administradores del Hub</h2>
@@ -103,6 +120,9 @@ export async function montar(cont) {
         </section>
       </div>`;
     montarAdministradores(cuerpo.querySelector('[data-admins]'));
+    montarSistema(cuerpo.querySelector('[data-sistema]')).then(() => {
+      if (params.ver === 'sistema') cuerpo.querySelector('[data-sistema]').scrollIntoView({ block: 'start' });
+    });
   }
 
   async function guardar(form, datos, mensaje = 'Configuración guardada.') {
@@ -124,7 +144,13 @@ export async function montar(cont) {
     const form = e.target;
     const t = form.dataset.form;
     if (t === 'corte') guardar(form, { corte_dia: Number(form.corte_dia.value), corte_hora: form.corte_hora.value, recordatorio_hora: form.recordatorio_hora.value });
-    if (t === 'politicas') guardar(form, { biometria: form.biometria.value, precision_max_m: Number(form.precision_max_m.value), tolerancia_reloj_min: Number(form.tolerancia_reloj_min.value) });
+    if (t === 'politicas') guardar(form, { biometria: form.biometria.value, precision_max_m: Number(form.precision_max_m.value), tolerancia_reloj_min: Number(form.tolerancia_reloj_min.value), foto_home_office: form.foto_home_office.checked });
+    if (t === 'nomina') {
+      const fechas = form.festivos_extra.value.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+      const malas = fechas.filter((x) => !/^\d{4}-\d{2}-\d{2}$/.test(x));
+      if (malas.length) { form.querySelector('.form__error').textContent = `Revisa estas fechas (año-mes-día): ${malas.join(', ')}`; return; }
+      guardar(form, { extra_minimo_min: Number(form.extra_minimo_min.value), festivos_extra: fechas });
+    }
     if (t === 'empresa') {
       const codigo = form.codigo.value.trim().toLowerCase();
       let mensaje;
@@ -149,7 +175,7 @@ export async function montar(cont) {
   });
   cuerpo.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
-    if (!b || b.closest('[data-admins]')) return;
+    if (!b || b.closest('[data-admins]') || b.closest('[data-sistema]')) return;
     if ('reintentar' in b.dataset) cargar();
   });
   cuerpo.addEventListener('input', (e) => {

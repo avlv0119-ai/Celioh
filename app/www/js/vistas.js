@@ -8,6 +8,7 @@ import {
 } from './ui.js';
 import { TIPOS, evaluarEntrada, duracionProgramada, calcularJornadas, turnoDelDia, agruparSemana, etiquetaDias } from './jornada.js';
 import { momentoDelDia } from './clima.js';
+import { encuestaDestacada } from './encuestas.js';
 
 export const iniciales = (nombre) => nombre.replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const primerNombre = (nombre) => nombre.replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
@@ -144,6 +145,7 @@ export function vistaInicio(E, logo) {
     </section>
 
     ${avisoDestacado(E)}
+    ${encuestaDestacada(E)}
 
     ${tarjetaCielo(E, ahora)}
 
@@ -175,7 +177,20 @@ export function vistaInicio(E, logo) {
         <span>Historial</span>
         ${icono('chevron-right', { tam: 20 })}
       </button>
+      <button type="button" class="fila-enlace" data-ir="solicitudes">
+        <span class="fila-enlace__ico">${icono('tree-palm', { tam: 20 })}</span>
+        <span>Vacaciones y permisos${saldoTxt(E)}</span>
+        ${icono('chevron-right', { tam: 20 })}
+      </button>
     </section>`;
+}
+
+/** « · 12 días» con el saldo de vacaciones guardado, si lo hay. */
+function saldoTxt(E) {
+  const v = E.solicitudesDatos && E.solicitudesDatos.vacaciones;
+  if (!v || v.sin_fecha_ingreso) return '';
+  const n = String(v.disponible).replace(/\.0$/, '');
+  return ` <span class="fila-enlace__extra">${n} ${v.disponible === 1 ? 'día' : 'días'}</span>`;
 }
 
 function tarjetaCielo(E, ahora) {
@@ -545,6 +560,12 @@ export function vistaPerfil(E) {
         <div><dt>Horario</dt><dd>${h ? agruparSemana(h).map((g) => `${etiquetaDias(g.dias)} ${esc(hora12(g.entrada))}–${esc(hora12(g.salida))}`).join('<br>') : 'Sin horario'}</dd></div>
       </dl>
     </section>
+
+    <button type="button" class="fila-enlace fila-enlace--tarjeta" data-ir="solicitudes">
+      <span class="fila-enlace__ico">${icono('tree-palm', { tam: 20 })}</span>
+      <span>Vacaciones y permisos${saldoTxt(E)}${(E.solicitudesDatos ? E.solicitudesDatos.solicitudes.filter((x) => x.estado === 'pendiente').length : 0) ? ' <span class="badge badge--pend">En revisión</span>' : ''}</span>
+      ${icono('chevron-right', { tam: 20 })}
+    </button>
 
     <button type="button" class="fila-enlace fila-enlace--tarjeta" data-ir="recibos">
       <span class="fila-enlace__ico">${icono('receipt', { tam: 20 })}</span>

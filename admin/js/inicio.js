@@ -3,6 +3,7 @@
 import { api, esc, icono, sesion, fmtHoraSeg, fmtFechaLarga, fmtHora, fmtHoras, fmtNum, fmtRelativo, fmtDiaCorto, fmtDiaMes, fechaLocal, sumarDias, iniciales, estadosChecada, badge, TIPOS, cargando, errorEstado, ZONA } from './comun.js';
 import { catalogos, ir, actualizarInsignia, actualizarCorte } from './hub.js';
 import { graficaColumnas, barraSegmentada, tablaDatos } from './graficas.js';
+import { avisoSalud } from './sistema.js';
 
 const ESTADOS_HOY = [
   { id: 'en_jornada', etiqueta: 'En jornada', clase: 'viz-1', icono: 'timer' },
@@ -38,9 +39,21 @@ export async function montar(cont, params) {
         </div>
       </div>
     </div>
+    <div data-salud></div>
+    <div data-pendientes-sol></div>
     <div class="bento" data-bento>${cargando('Calculando indicadores…')}</div>`;
 
   const bento = cont.querySelector('[data-bento]');
+  avisoSalud(cont.querySelector('[data-salud]'));
+  api('admin/solicitudes.php?estado=pendiente').then((r) => {
+    const n = r.conteos.pendiente;
+    if (!n) return;
+    const ls = r.solicitudes.slice(0, 3);
+    cont.querySelector('[data-pendientes-sol]').innerHTML = `<div class="nota nota--info nota--accion">${icono('inbox', { tam: 20 })}
+      <div><strong>${n === 1 ? 'Tienes 1 solicitud por revisar' : `Tienes ${fmtNum(n)} solicitudes por revisar`}</strong>
+        <ul>${ls.map((x) => `<li>${esc(x.empleado.nombre)}: ${esc(x.tipo_txt.toLowerCase())}</li>`).join('')}${n > 3 ? `<li>y ${fmtNum(n - 3)} más</li>` : ''}</ul></div>
+      <a class="btn btn--primario btn--chico" href="#/solicitudes">Revisar</a></div>`;
+  }).catch(() => {});
   let reloj = null;
 
   async function cargar() {

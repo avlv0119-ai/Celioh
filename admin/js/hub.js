@@ -6,7 +6,10 @@ import { abrirMiCuenta } from './cuentas.js';
 const RUTAS = {
   inicio: { titulo: 'Inicio', icono: 'house', modulo: './inicio.js' },
   asistencia: { titulo: 'Asistencia', icono: 'clock', modulo: './asistencia.js' },
+  solicitudes: { titulo: 'Solicitudes', icono: 'inbox', modulo: './solicitudes.js' },
+  prenomina: { titulo: 'Prenómina', icono: 'calculator', modulo: './prenomina.js' },
   avisos: { titulo: 'Avisos', icono: 'megaphone', modulo: './avisos.js' },
+  encuestas: { titulo: 'Encuestas', icono: 'clipboard-list', modulo: './encuestas.js' },
   colaboradores: { titulo: 'Colaboradores', icono: 'users', modulo: './colaboradores.js' },
   horarios: { titulo: 'Horarios', icono: 'calendar-clock', modulo: './horarios.js' },
   sedes: { titulo: 'Sedes', icono: 'map-pin', modulo: './sedes.js' },
@@ -120,7 +123,7 @@ async function montarMarco() {
           ${Object.entries(RUTAS).map(([id, r]) => `
             <a href="#/${id}" class="lateral__item" data-ruta="${id}">
               ${icono(r.icono, { tam: 22 })}<span>${r.titulo}</span>
-              ${id === 'asistencia' ? '<span class="insignia" data-insignia="asistencia" hidden></span>' : ''}
+              ${['asistencia', 'solicitudes'].includes(id) ? `<span class="insignia" data-insignia="${id}" hidden></span>` : ''}
             </a>`).join('')}
         </nav>
         <div class="lateral__marca">
@@ -169,6 +172,7 @@ async function montarMarco() {
   navegar();
   // Insignia de "por revisar"
   api('admin/resumen.php').then((r) => { actualizarInsignia(r.por_revisar.total || 0); actualizarCorte(r.corte); }).catch(() => {});
+  import('./solicitudes.js').then((m) => m.actualizarInsigniaSolicitudes());
 }
 
 function alClicMarco(e) {

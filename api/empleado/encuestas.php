@@ -57,7 +57,7 @@ $pendientes = [];
 $respondidas = [];
 foreach ($todas as $e) {
     $base = ['id' => (int) $e['id'], 'titulo' => $e['titulo'], 'descripcion' => $e['descripcion'], 'anonima' => (bool) $e['anonima'],
-        'cierra_el' => $e['cierra_el'], 'plantilla' => $e['plantilla']];
+        'cierra_el' => $e['cierra_el'], 'plantilla' => $e['plantilla'], 'aviso_id' => $e['aviso_id'] ? (int) $e['aviso_id'] : null];
     if ($e['respondida_en']) {
         $respondidas[] = $base + ['respondida_ms' => ms_desde_utc($e['respondida_en'])];
     } elseif (encuesta_abierta($e, $hoy)) {

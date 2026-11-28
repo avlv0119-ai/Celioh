@@ -16,7 +16,7 @@
 self.CELIOH = {
   API_URL: '',
   EMPRESA: '',
-  VERSION: '1.4.2',
+  VERSION: '1.5.0',
   // Nivel de funciones nativas de Android que necesita esta versión (ver app/nativo/CeliohNativo.java).
   // Si lo subes, los teléfonos con un APK anterior no reciben la actualización en vivo hasta reinstalar.
   NATIVO_MIN: 1,

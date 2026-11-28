@@ -139,6 +139,9 @@
 .badge--err  { color: var(--err-fg);  background: var(--err-bg); }
 .badge--off  { color: var(--off-fg);  background: var(--off-bg); }
 .badge--neutral { color: var(--ink-2); background: var(--cloud-2); }
+.badge--lav  { color: var(--pend-fg); background: var(--twilight-100); }
+.badge--sol  { color: var(--ink);     background: var(--sunlight); }
+.badge--cel  { color: var(--midnight); background: var(--celestial-100); }
 
 @keyframes celioh-spin { to { transform: rotate(360deg); } }
 .spin { animation: celioh-spin 0.9s linear infinite; }

@@ -30,10 +30,10 @@ export async function api(ruta, { metodo = 'GET', cuerpo, token = tokenActual, t
     r = await fetch(urlApi(ruta), {
       method: metodo,
       headers: {
-        'Content-Type': 'application/json',
+        ...(cuerpo instanceof FormData ? {} : { 'Content-Type': 'application/json' }), // FormData pone su propio tipo
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+      body: cuerpo instanceof FormData ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
       signal: control.signal,
       cache: 'no-store',
     });

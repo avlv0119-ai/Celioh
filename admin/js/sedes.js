@@ -27,6 +27,7 @@ export async function montar(cont, params) {
             <div><dt>Radio para checar</dt><dd class="num">${fmtNum(s.radio_metros)} m</dd></div>
             <div><dt>Coordenadas</dt><dd class="num">${s.latitud.toFixed(5)}, ${s.longitud.toFixed(5)}</dd></div>
             <div><dt>Zona horaria</dt><dd>${esc(s.zona_horaria)}</dd></div>
+            <div><dt>Selfie al checar</dt><dd>${s.pedir_foto ? 'Sí, se pide' : 'No'}</dd></div>
             <div><dt>Colaboradores</dt><dd class="num">${s.colaboradores}</dd></div>
           </dl>
           <div class="form__acciones">
@@ -62,6 +63,8 @@ export async function montar(cont, params) {
           <p class="texto-sec">El GPS de un teléfono suele tener ±10 a 50 m de error. Para oficinas, 100–200 m funciona bien.</p>
           <label class="campo"><span class="campo__etiqueta">Zona horaria</span>
             <select class="campo__input" name="zona_horaria">${ZONAS.map((z) => `<option ${sede && sede.zona_horaria === z ? 'selected' : ''}>${z}</option>`).join('')}</select></label>
+          <label class="check"><input type="checkbox" name="pedir_foto" ${sede && sede.pedir_foto ? 'checked' : ''}><span><strong>Pedir selfie al checar</strong><br>
+            <small class="texto-sec">Para que nadie cheque por otro. La foto solo la ve RH en el detalle de la checada. Avisa a tu equipo (aviso de privacidad) antes de activarlo.</small></span></label>
           ${esNueva ? '' : `<label class="campo"><span class="campo__etiqueta">Motivo del cambio <span class="opcional">(auditoría)</span></span><input class="campo__input" name="motivo" maxlength="500"></label>`}
           <p class="form__error" role="alert"></p>
           <div class="form__acciones">
@@ -102,6 +105,7 @@ export async function montar(cont, params) {
       const cuerpo = {
         nombre: form.nombre.value.trim(), ciudad: form.ciudad.value.trim(),
         latitud: pos.lat, longitud: pos.lng, radio_metros: Number(form.radio_metros.value), zona_horaria: form.zona_horaria.value,
+        pedir_foto: form.pedir_foto.checked,
         ...(form.motivo && form.motivo.value.trim() ? { motivo: form.motivo.value.trim() } : {}),
       };
       try {

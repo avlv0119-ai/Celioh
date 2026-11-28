@@ -592,3 +592,60 @@ code { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 6px;
 .pasos-editor { display: flex; flex-direction: column; gap: var(--s-3); }
 @media (max-width: 760px) { .flujo-card { grid-template-columns: 1fr; } .flujo-card__acciones { flex-direction: row; flex-wrap: wrap; } }
 .campo[hidden], .check[hidden], [data-aud][hidden] { display: none !important; }
+
+/* -------------------------------------------------------------- 1.5: solicitudes, prenómina, encuestas, sistema */
+.texto-err { color: var(--err-fg); }
+.segmento .chip__num:empty { display: none; }
+.segmento [aria-pressed="true"] .chip__num { background: rgba(255, 255, 255, 0.22); color: inherit; }
+.sol-card .persona { margin: var(--s-1) 0; }
+.sol-card .aviso-card__acciones { flex-wrap: wrap; align-items: center; }
+.sol-card__espacio { flex: 1 1 auto; }
+.sol-nota { margin-bottom: var(--s-4); }
+.sol-nota p + p { margin-top: var(--s-2); }
+.sol-acciones { margin-bottom: var(--s-4); flex-wrap: wrap; }
+.sol-acciones .campo--buscar { flex: 1 1 240px; margin: 0; }
+.sol-ajuste { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--border); }
+.form__acciones--izq { justify-content: flex-start; margin: var(--s-3) 0; }
+.mosaico-mini--kpi small { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-3); }
+
+.selfie-hub { margin: 0 0 var(--s-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+.selfie-hub img { width: 200px; height: 200px; object-fit: cover; border-radius: var(--r-card); border: 1px solid var(--border); background: var(--cloud-2); }
+
+.prenomina-periodo { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-3); }
+.prenomina-nota { display: flex; gap: var(--s-2); align-items: flex-start; margin-top: var(--s-4); max-width: 90ch; }
+.prenomina-nota .ico { flex: none; margin-top: 3px; }
+.tabla--prenomina th { white-space: nowrap; font-size: var(--fs-xs); }
+.tabla--prenomina td.num .sub { white-space: nowrap; }
+.fila-enlace { cursor: pointer; }
+.fila-enlace:hover td, .fila-enlace:focus-visible td { background: var(--celestial-50); }
+
+.lista-preguntas { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.lista-preguntas__seccion { list-style: none; margin: var(--s-3) 0 0 -1.4em; font-weight: 700; color: var(--ink-2); }
+.resultados { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-4); margin: var(--s-4) 0; }
+.resultado { padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); display: flex; flex-direction: column; gap: var(--s-2); }
+.resultado h4 { margin: 0; font-size: var(--fs-md); }
+.resultado-barra { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
+.resultado-barra .medidor { flex: none; }
+.resultado-barra__n { font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.resultado-promedio strong { font-size: var(--fs-2xl); }
+.respuestas-texto { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); max-height: 220px; overflow: auto; }
+.nom035 { margin-top: var(--s-4); }
+.nom035 h3 { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-2); }
+.pendientes-enc { margin: var(--s-2) 0 var(--s-4); }
+.pendientes-enc summary { cursor: pointer; font-weight: 700; }
+
+.salud { list-style: none; margin: 0 0 var(--s-4); padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.salud__item { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-sm); background: var(--surface-soft); border: 1px solid var(--border); }
+.salud__item > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.salud__item .badge { padding: 4px; }
+.salud__item--error { border-color: var(--err-bg); }
+.salud-inicio, [data-pendientes-sol] .nota { margin-bottom: var(--s-4); }
+.salud-inicio ul, [data-pendientes-sol] ul { margin: 4px 0 0; padding-left: 1.1em; }
+.salud-inicio > div, [data-pendientes-sol] .nota > div { flex: 1 1 260px; }
+.insignia[hidden], .insignia:empty { display: none; }
+.tabla--prenomina .persona { min-width: 230px; }
+.tabla--prenomina th, .tabla--prenomina td { padding-left: var(--s-2); padding-right: var(--s-2); }
+.filtros .segmento button { white-space: nowrap; }
+.filtros--prenomina { display: flex; flex-wrap: wrap; align-items: flex-end; }
+.filtros--prenomina .campo { flex: 1 1 170px; }
+.filtros--prenomina .campo:first-child { flex: 0 0 auto; }

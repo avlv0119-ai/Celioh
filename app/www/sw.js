@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.4.2';
+const VERSION = 'celioh-1.5.0';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -27,6 +27,7 @@ const ARCHIVOS = [
   'img/icons/apple-touch-icon.png',
   'vendor/capacitor.js',
   'js/app.js',
+  'js/actualizar.js',
   'js/animaciones.js',
   'js/avisos.js',
   'js/api.js',
@@ -34,6 +35,7 @@ const ARCHIVOS = [
   'js/checar.js',
   'js/clima.js',
   'js/db.js',
+  'js/encuestas.js',
   'js/geo.js',
   'js/iconos.js',
   'js/jornada.js',
@@ -42,6 +44,8 @@ const ARCHIVOS = [
   'js/push.js',
   'js/recibos.js',
   'js/reloj.js',
+  'js/selfie.js',
+  'js/solicitudes.js',
   'js/sync.js',
   'js/ui.js',
   'js/vistas.js',
@@ -132,10 +136,13 @@ self.addEventListener('notificationclick', (e) => {
     const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const aviso = new URL(destino).searchParams.get('aviso');
     const recibos = new URL(destino).searchParams.has('recibos');
+    const solicitudes = new URL(destino).searchParams.has('solicitudes');
+    const encuesta = new URL(destino).searchParams.get('encuesta');
     for (const v of ventanas) {
       if (v.url.startsWith(self.registration.scope)) {
         await v.focus();
-        v.postMessage(aviso ? { tipo: 'abrir-aviso', id: Number(aviso) } : recibos ? { tipo: 'abrir-recibos' } : { tipo: 'sincronizar' });
+        v.postMessage(aviso ? { tipo: 'abrir-aviso', id: Number(aviso) } : recibos ? { tipo: 'abrir-recibos' }
+          : solicitudes ? { tipo: 'abrir-solicitudes' } : encuesta ? { tipo: 'abrir-encuesta', id: Number(encuesta) } : { tipo: 'sincronizar' });
         return;
       }
     }

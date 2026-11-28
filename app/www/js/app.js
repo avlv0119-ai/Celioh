@@ -13,6 +13,8 @@ import * as bio from './biometria.js';
 import * as push from './push.js';
 import { debeInstalar, esNativo } from './plataforma.js';
 import { aplicarActualizacionPendiente, confirmarArranque, revisarActualizacion } from './actualizar.js';
+import { misSolicitudes, sincronizarSolicitudes, vistaSolicitudes, mostrarSolicitud, nuevaSolicitud } from './solicitudes.js';
+import { misEncuestas, sincronizarEncuestas, abrirEncuesta } from './encuestas.js';
 import { iniciarNativo } from './nativo.js';
 import { checar, estaOcupado } from './checar.js';
 import { bandeja, marcar, sincronizarAvisos } from './avisos.js';
@@ -83,6 +85,8 @@ async function iniciar() {
   if (params.has('sincronizar')) sincronizarAhora('notificacion');
   if (params.get('aviso')) abrirAvisoPorId(Number(params.get('aviso')));
   if (params.has('recibos')) ir('recibos');
+  if (params.has('solicitudes')) ir('solicitudes');
+  if (params.get('encuesta')) abrirEncuesta(Number(params.get('encuesta')), ctxModulos);
 }
 
 /**
@@ -172,6 +176,8 @@ function registrarServiceWorker() {
     if (e.data && e.data.tipo === 'sincronizar') sincronizarAhora('notificacion');
     if (e.data && e.data.tipo === 'abrir-aviso') abrirAvisoPorId(e.data.id);
     if (e.data && e.data.tipo === 'abrir-recibos') ir('recibos');
+    if (e.data && e.data.tipo === 'abrir-solicitudes') { ir('solicitudes'); actualizarSolicitudes(); }
+    if (e.data && e.data.tipo === 'abrir-encuesta') abrirEncuesta(e.data.id, ctxModulos);
   });
 }
 
@@ -184,6 +190,8 @@ async function entrar() {
   E.ultimaSync = await kvGet('ultima_sync_ms');
   E.avisos = (await bandeja()).lista;
   E.recibos = (await misRecibos()).lista;
+  E.solicitudesDatos = await misSolicitudes();
+  E.encuestas = await misEncuestas();
   await recargarLocales();
   render();
   animarVista();
@@ -198,6 +206,8 @@ async function entrar() {
   sincronizarAhora('apertura');
   refrescarPerfil();
   actualizarRecibos();
+  actualizarSolicitudes();
+  actualizarEncuestas();
   cargarHistorial(35);
   actualizarClima();
   setInterval(tic, 1000);
@@ -338,7 +348,7 @@ async function actualizarClima() {
 function render() {
   if (!E.perfil) return;
   calcular();
-  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E), avisos: () => vistaAvisos(E), recibos: () => vistaRecibos(E) };
+  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E), avisos: () => vistaAvisos(E), recibos: () => vistaRecibos(E), solicitudes: () => vistaSolicitudes(E) };
   const scroll = window.scrollY;
   raiz.innerHTML = marco(E, vistas[E.vista]());
   window.scrollTo(0, scroll);
@@ -382,6 +392,28 @@ function ir(vista) {
   if (vista === 'perfil') prepararPerfil();
   if (vista === 'avisos') sincronizarAvisos().catch(() => {});
   if (vista === 'recibos') actualizarRecibos();
+  if (vista === 'solicitudes') actualizarSolicitudes();
+}
+
+// ------------------------------------------------------------------ solicitudes y encuestas
+/** Lo que necesitan los módulos de solicitudes y encuestas para repintar la app. */
+const ctxModulos = {
+  get E() { return E; },
+  alCambiar: () => { if (!hayHoja()) render(); },
+};
+
+async function actualizarSolicitudes() {
+  try {
+    E.solicitudesDatos = await sincronizarSolicitudes();
+    if (['solicitudes', 'perfil', 'inicio'].includes(E.vista) && !hayHoja()) render();
+  } catch { /* sin red: se usa la copia del teléfono */ }
+}
+
+async function actualizarEncuestas() {
+  try {
+    E.encuestas = await sincronizarEncuestas();
+    if (E.vista === 'inicio' && !hayHoja()) render();
+  } catch { /* sin red */ }
 }
 
 // ------------------------------------------------------------------ recibos de nómina
@@ -457,6 +489,9 @@ function alClic(e) {
   if (b.dataset.detalle) return mostrarDetalle(b.dataset.detalle);
   if (b.dataset.aviso) return mostrarAviso(Number(b.dataset.aviso));
   if (b.dataset.recibo) return mostrarRecibo(Number(b.dataset.recibo));
+  if (b.dataset.solicitud) return mostrarSolicitud(Number(b.dataset.solicitud), ctxModulos);
+  if ('nuevaSolicitud' in b.dataset) return nuevaSolicitud(ctxModulos);
+  if (b.dataset.encuesta) return abrirEncuesta(Number(b.dataset.encuesta), ctxModulos);
   switch (b.dataset.accion) {
     case 'sincronizar': return sincronizarManual();
     case 'renovar-sesion': return renovarSesion();
@@ -561,7 +596,7 @@ function mostrarAviso(id) {
   const pideEnterado = a.requiere_confirmacion && !a.confirmado_ms;
   const h = abrirHoja(`
     <article class="detalle aviso-hoja">
-      ${a.animacion ? animacionHtml(a.animacion) : `<span class="aviso-hoja__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : a.categoria === 'nomina' ? 'receipt' : 'megaphone', { tam: 26 })}</span>`}
+      ${a.animacion ? animacionHtml(a.animacion) : `<span class="aviso-hoja__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono({ correccion: 'pencil', nomina: 'receipt', solicitud: 'tree-palm', encuesta: 'clipboard-list' }[a.categoria] || 'megaphone', { tam: 26 })}</span>`}
       <h2>${esc(a.titulo)}</h2>
       <p class="aviso-hoja__meta">${esc(a.autor)} · ${esc(capitalizar(fmtFechaLarga(a.creado_ms, E.tz)))}, ${esc(fmtHora(a.creado_ms, E.tz))}</p>
       ${a.importancia === 'importante' ? `<span class="badge badge--err">${icono('triangulo')}Importante</span>` : ''}
@@ -570,6 +605,8 @@ function mostrarAviso(id) {
         <a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Ver imagen ${n + 1} en grande">
           <img src="${esc(i.url)}" alt="Imagen ${n + 1} del aviso" ${i.ancho ? `width="${i.ancho}" height="${i.alto}"` : ''} loading="lazy"></a>`).join('')}</div>` : ''}
       ${a.categoria === 'nomina' ? `<button type="button" class="btn btn--primario" data-ver-recibos>${icono('receipt', { tam: 20 })}<span>Ver mis recibos</span></button>` : ''}
+      ${a.categoria === 'solicitud' ? `<button type="button" class="btn btn--primario" data-ver-solicitudes>${icono('tree-palm', { tam: 20 })}<span>Ver mis solicitudes</span></button>` : ''}
+      ${a.categoria === 'encuesta' ? `<button type="button" class="btn btn--primario" data-contestar>${icono('clipboard-list', { tam: 20 })}<span>Contestar</span></button>` : ''}
       ${a.confirmado_ms ? `<p class="nota nota--suave">${icono('check-check', { tam: 18 })}<span>Confirmaste que lo leíste el ${esc(fmtFechaLarga(a.confirmado_ms, E.tz))}.</span></p>` : ''}
       <div class="botones botones--columna">
         ${pideEnterado ? `<button type="button" class="btn btn--primario" data-enterado autofocus>${icono('check-check', { tam: 20 })}<span>Enterado</span></button>` : ''}
@@ -579,6 +616,16 @@ function mostrarAviso(id) {
   marcar(id).catch(() => {});
   const vr = h.el.querySelector('[data-ver-recibos]');
   if (vr) vr.addEventListener('click', () => { cerrarHoja(); ir('recibos'); });
+  const vs = h.el.querySelector('[data-ver-solicitudes]');
+  if (vs) vs.addEventListener('click', () => { cerrarHoja(); ir('solicitudes'); });
+  const ct = h.el.querySelector('[data-contestar]');
+  if (ct) ct.addEventListener('click', async () => {
+    let enc = E.encuestas && [...E.encuestas.pendientes, ...E.encuestas.respondidas].find((x) => x.aviso_id === a.id);
+    if (!enc) { await actualizarEncuestas(); enc = E.encuestas && [...E.encuestas.pendientes, ...E.encuestas.respondidas].find((x) => x.aviso_id === a.id); }
+    cerrarHoja();
+    if (enc) setTimeout(() => abrirEncuesta(enc.id, ctxModulos), 280);
+    else aviso(E.enLinea ? 'Esta encuesta ya cerró.' : 'Necesitas internet para abrir la encuesta.', 'info');
+  });
   const b = h.el.querySelector('[data-enterado]');
   if (b) b.addEventListener('click', async () => {
     await marcar(id, { confirmar: true });

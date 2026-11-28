@@ -149,12 +149,14 @@ export async function montar(cont, params) {
               <div><dt>Corte aplicable</dt><dd>${c.corte_aplicable_ms ? esc(fmtFechaHora(c.corte_aplicable_ms, tz)) : '—'}</dd></div>
               <div><dt>Verificación</dt><dd>${esc(VERIF[c.verificacion] || c.verificacion)}${c.biometria_valida === true ? ' · firma válida' : c.biometria_valida === false ? ' · firma inválida' : ''}</dd></div>
               <div><dt>Ubicación</dt><dd>${c.ubicacion ? `${c.ubicacion.lat.toFixed(5)}, ${c.ubicacion.lng.toFixed(5)} (±${fmtNum(c.ubicacion.precision_m || 0)} m)` : 'Sin ubicación'}</dd></div>
+              ${c.ubicacion_simulada != null ? `<div><dt>GPS del teléfono</dt><dd>${c.ubicacion_simulada ? '<strong class="texto-err">Ubicación falsa (app de GPS simulado)</strong>' : 'Ubicación real (Android lo verificó)'}</dd></div>` : ''}
               <div><dt>Distancia a la sede</dt><dd>${c.distancia_m == null ? '—' : `${fmtNum(c.distancia_m)} m`}${c.dentro_radio_app === true && c.banderas.fuera_radio ? ' · el teléfono indicó que estaba dentro' : ''}</dd></div>
               <div><dt>Origen</dt><dd>${esc({ pwa: 'App web / iPhone', android: 'App Android', android_bg: 'Android en segundo plano', admin: 'Agregada en el Hub' }[c.origen] || c.origen)}</dd></div>
               <div><dt>Identificador</dt><dd class="mono">${esc(c.uuid)}</dd></div>
             </dl>
           </div>
           <div>
+            ${c.tiene_foto ? `<figure class="selfie-hub" data-selfie><span class="texto-sec">${icono('loader', { tam: 18, clase: 'spin' })} Cargando foto…</span></figure>` : ''}
             <div class="mapa mapa--detalle" data-mapa></div>
             <h3 class="subtitulo">Historial de correcciones</h3>
             ${r.correcciones.length ? `<ol class="historial">${r.correcciones.map((h) => `
@@ -169,6 +171,12 @@ export async function montar(cont, params) {
           ${c.banderas.anulada ? '' : `<button type="button" class="btn btn--peligro" data-anular>${icono('ban', { tam: 18 })}Anular</button>`}
           <button type="button" class="btn btn--primario" data-ajustar>${icono('pencil', { tam: 18 })}${c.banderas.anulada ? 'Restaurar con ajuste' : 'Ajustar'}</button>
         </div>`;
+      if (c.tiene_foto) {
+        api(`admin/checadas.php?id=${c.id}&foto=1`).then(({ url }) => {
+          const fig = el.querySelector('[data-selfie]');
+          if (fig) fig.innerHTML = `<img src="${esc(url)}" alt="Selfie de ${esc(c.empleado.nombre)} al checar" width="240" height="240"><figcaption class="texto-sec">Selfie al checar · solo la ve RH</figcaption>`;
+        }).catch(() => { const fig = el.querySelector('[data-selfie]'); if (fig) fig.innerHTML = '<span class="texto-sec">No se pudo cargar la foto.</span>'; });
+      }
       const sede = c.sede && catalogos.sedes.find((s) => s.id === c.sede.id);
       mapaChecada(el.querySelector('[data-mapa]'), c.ubicacion, sede);
       el.querySelector('[data-ajustar]').addEventListener('click', () => { cerrar(); formCorreccion({ accion: 'ajustar', checada: c }); });
@@ -255,6 +263,7 @@ export async function montar(cont, params) {
           'Tipo': TIPOS[c.tipo].etiqueta,
           'Estado': estadosChecada(c).map((x) => x.texto).join(', '),
           'Motivo de sospecha': c.motivo_sospecha || '',
+          'Selfie': c.tiene_foto ? 'Sí' : '',
           'Distancia a sede (m)': c.distancia_m == null ? '' : Math.round(c.distancia_m),
           'Precisión GPS (m)': c.ubicacion && c.ubicacion.precision_m != null ? Math.round(c.ubicacion.precision_m) : '',
           'Latitud': c.ubicacion ? c.ubicacion.lat : '',
