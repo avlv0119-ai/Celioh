@@ -699,3 +699,5 @@ html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-siz
 .gafete-boton:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 24px; }
 .vista--gafete .ayuda { display: flex; gap: var(--s-2); align-items: flex-start; text-align: left; max-width: 340px; margin: 0 auto; }
 .vista--gafete .ayuda .ico { flex: none; margin-top: 2px; }
+.gafete-boton { cursor: pointer; }
+.gafete-acciones { max-width: 340px; margin: 0 auto var(--s-2); width: 100%; }

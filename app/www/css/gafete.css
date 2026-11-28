@@ -40,9 +40,11 @@
 .gafete__chips .gafete__sangre { background: var(--err-bg); }
 .gafete__chips .gafete__sangre b { color: var(--err-fg); }
 
-.gafete__qr { width: 34%; margin-top: auto; padding: 6px; background: var(--white); border-radius: 10px; color: var(--ink); }
+.gafete__qr { position: relative; z-index: 2; width: 40%; margin-top: auto; background: #fff; border-radius: 8px; cursor: zoom-in; }
 .gafete__qr svg { display: block; width: 100%; height: auto; }
-.gafete__qr svg rect[fill="black"], .gafete__qr svg path { fill: var(--ink); }
+.gafete__qr svg rect { fill: #fff; }
+.gafete__qr svg path { fill: #000; }   /* negro puro: los lectores necesitan el máximo contraste */
+.gafete__qr:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .gafete__pie {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px;
@@ -58,7 +60,8 @@
 .gafete--vivo .gafete__banda { animation: gafete-cielo 8s ease-in-out infinite alternate; }
 .gafete__brillo {
   position: absolute; inset: -40% -60%; pointer-events: none;
-  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.55) 50%, transparent 58%);
+  background: linear-gradient(105deg, transparent 44%, rgba(255, 255, 255, 0.4) 50%, transparent 56%);
+  z-index: 1;
   animation: gafete-brillo 3.6s ease-in-out infinite;
 }
 
@@ -69,7 +72,7 @@
 .gafete__sangre-grande { display: flex; flex-direction: column; align-items: center; margin: 0; }
 .gafete__sangre-grande small { font-size: 0.7rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
 .gafete__sangre-grande b { font: 800 2rem/1 var(--font-display); color: var(--err-fg); }
-.gafete__qr--rev { width: 46%; margin-top: auto; }
+.gafete__qr--rev { width: 52%; margin-top: auto; }
 .gafete__nota { margin: 0; font-size: 0.72rem; color: var(--ink-3); }
 
 @keyframes gafete-brillo { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
@@ -79,3 +82,16 @@
 /* Impresión: frente y reverso lado a lado, a tamaño credencial (340 px × 0.6 = 54 mm) */
 .gafete--impresion { display: flex; gap: 6mm; width: auto; perspective: none; }
 .gafete--impresion .gafete__cara { width: 340px; zoom: 0.6; transform: none !important; box-shadow: none; outline: 1px solid #d0d0d0; }
+
+/* QR en grande para escanear */
+.qr-grande {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); background: #fff; color: #000; cursor: zoom-out;
+}
+.qr-grande__qr { width: min(86vw, 62vh, 420px); }
+.qr-grande__qr svg { display: block; width: 100%; height: auto; }
+.qr-grande__qr svg rect { fill: #fff; }
+.qr-grande__qr svg path { fill: #000; }
+.qr-grande__nombre { margin: 0; font: 700 1.2rem/1.2 var(--font-display); text-align: center; }
+.qr-grande__reloj { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qr-grande__ayuda { margin: 0; font-size: 0.85rem; color: #555; }

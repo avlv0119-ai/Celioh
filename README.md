@@ -532,7 +532,7 @@ Por persona y periodo (por defecto, el último corte cerrado): días programados
 
 ### Gafete virtual (app → botón «Gafete» en Inicio o Perfil → Mi gafete)
 - Credencial con foto, nombre, puesto, área, número de empleado, año de ingreso y tipo de sangre; al tocarla se voltea y muestra el **contacto de emergencia** (con botón para llamar).
-- **QR de verificación**: quien lo escanea (guardia, cliente) abre una página que dice «Colaborador activo» con su foto, nombre y puesto. Deja de valer si la persona se da de baja o si RH **repone** el gafete (por ejemplo, si perdió el teléfono). No muestra NSS, domicilio ni el contacto de emergencia.
+- **QR de verificación** (en la app: botón **Mostrar QR**, o tocar el QR, lo abre en grande y en blanco y negro para que la cámara lo lea fácil): quien lo escanea (guardia, cliente) abre una página que dice «Colaborador activo» con su foto, nombre y puesto. Deja de valer si la persona se da de baja o si RH **repone** el gafete (por ejemplo, si perdió el teléfono). No muestra NSS, domicilio ni el contacto de emergencia.
 - **Contra capturas de pantalla**: reloj con segundos y un brillo que recorre la tarjeta; una foto no se mueve.
 - **Sin internet**: se guarda en el teléfono. Quien escanea el QR sí necesita internet.
 - **En el Hub**: la ficha del colaborador tiene la sección «Gafete y emergencias» (foto, tipo de sangre, contacto). La foto se recorta cuadrada y se le quitan los metadatos. En la tabla, el ícono de gafete abre la vista previa con **Imprimir** (frente y reverso a tamaño credencial, 54 × 85.6 mm) y **Reponer**.

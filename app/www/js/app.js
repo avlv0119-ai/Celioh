@@ -15,7 +15,7 @@ import { debeInstalar, esNativo } from './plataforma.js';
 import { aplicarActualizacionPendiente, confirmarArranque, revisarActualizacion } from './actualizar.js';
 import { misSolicitudes, sincronizarSolicitudes, vistaSolicitudes, mostrarSolicitud, nuevaSolicitud } from './solicitudes.js';
 import { misEncuestas, sincronizarEncuestas, abrirEncuesta } from './encuestas.js';
-import { relojGafete } from './gafete.js';
+import { relojGafete, mostrarQrGrande } from './gafete.js';
 import { iniciarNativo } from './nativo.js';
 import { checar, estaOcupado } from './checar.js';
 import { bandeja, marcar, sincronizarAvisos } from './avisos.js';
@@ -499,6 +499,14 @@ async function prepararPerfil() {
 
 // ------------------------------------------------------------------ acciones
 function alClic(e) {
+  // Gafete: el QR se abre en grande; el resto de la tarjeta la voltea
+  if (E.vista === 'gafete' && E.gafete) {
+    if (e.target.closest('[data-qr-grande]')) return mostrarQrGrande(E.gafete, E.tz);
+    if (e.target.closest('[data-voltear-gafete], [data-voltear]')) {
+      raiz.querySelector('[data-gafete]').classList.toggle('gafete--volteado');
+      return;
+    }
+  }
   const b = e.target.closest('button, [data-ir]');
   if (!b) return;
   if (b.dataset.ir) return ir(b.dataset.ir);
@@ -510,7 +518,6 @@ function alClic(e) {
   if (b.dataset.solicitud) return mostrarSolicitud(Number(b.dataset.solicitud), ctxModulos);
   if ('nuevaSolicitud' in b.dataset) return nuevaSolicitud(ctxModulos);
   if (b.dataset.encuesta) return abrirEncuesta(Number(b.dataset.encuesta), ctxModulos);
-  if ('voltearGafete' in b.dataset) { b.querySelector('[data-gafete]').classList.toggle('gafete--volteado'); return; }
   switch (b.dataset.accion) {
     case 'sincronizar': return sincronizarManual();
     case 'renovar-sesion': return renovarSesion();

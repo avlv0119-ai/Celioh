@@ -175,7 +175,7 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 ### Gafete virtual
 - [ ] Hub → Colaboradores → Editar → **Gafete y emergencias**: sube una foto, elige tipo de sangre y escribe un contacto de emergencia. Guarda.
 - [ ] En la app de esa persona toca **Gafete** (Inicio). **Esperado:** su foto, nombre, puesto, número, año de ingreso, tipo de sangre, el QR y el reloj con segundos avanzando. Tócalo: se voltea y muestra el contacto de emergencia.
-- [ ] Escanea el QR con la cámara de otro teléfono. **Esperado:** «Colaborador activo» con su foto y puesto.
+- [ ] Toca **Mostrar QR** y escanéalo con la cámara de otro teléfono. **Esperado:** «Colaborador activo» con su foto y puesto.
 - [ ] En el Hub → Colaboradores → ícono de gafete → **Reponer**. Escanea el QR viejo. **Esperado:** «Este gafete fue reemplazado».
 - [ ] Activa el modo avión y abre el gafete. **Esperado:** se ve igual (guardado en el teléfono).
 - [ ] **Imprimir**: sale el frente y el reverso a tamaño credencial (54 × 85.6 mm al imprimir al 100 %).

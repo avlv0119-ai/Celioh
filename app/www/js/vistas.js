@@ -724,11 +724,15 @@ export function vistaGafete(E, logo) {
   return `
     <header class="cabecera cabecera--volver">
       <button type="button" class="volver" data-ir="perfil" aria-label="Volver a Perfil">${icono('arrow-left', { tam: 22 })}</button>
-      <div><h1>Mi gafete</h1><p>Toca el gafete para voltearlo</p></div>
+      <div><h1>Mi gafete</h1><p>Toca el QR para escanearlo en grande</p></div>
     </header>
     ${g ? `
-      <button type="button" class="gafete-boton" data-voltear-gafete aria-label="Voltear el gafete">${tarjetaGafete(g, { vivo: true, logo })}</button>
-      <p class="ayuda">${icono('sun', { tam: 16 })} Sube el brillo de tu pantalla para que escaneen el QR. El reloj y el brillo en movimiento demuestran que no es una foto.</p>
+      <div class="gafete-boton" data-voltear-gafete>${tarjetaGafete(g, { vivo: true, logo })}</div>
+      <div class="botones gafete-acciones">
+        <button type="button" class="btn btn--primario" data-qr-grande>${icono('scan-face', { tam: 20 })}<span>Mostrar QR</span></button>
+        <button type="button" class="btn btn--terciario" data-voltear>${icono('refresh-cw', { tam: 20 })}<span>Voltear</span></button>
+      </div>
+      <p class="ayuda">${icono('sun', { tam: 16 })} Para que lo escaneen, toca <strong>Mostrar QR</strong> y sube el brillo. El reloj y el brillo en movimiento demuestran que no es una foto.</p>
       ${!E.enLinea ? `<p class="nota nota--suave">${icono('wifi-off', { tam: 18 })}<span>Sin conexión: es tu gafete guardado. Quien lo escanee necesita internet para verificarlo.</span></p>` : ''}`
     : `<p class="vacio">${icono(E.enLinea ? 'loader' : 'wifi-off', { tam: 22, clase: E.enLinea ? 'spin' : '' })} ${E.enLinea ? 'Cargando tu gafete…' : 'Conéctate a internet una vez para guardar tu gafete en el teléfono.'}</p>`}`;
 }

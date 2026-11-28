@@ -79,6 +79,21 @@ let ultima = null;
   await esperar(900);
   await m.screenshot({ path: path.join(OUT, 'g6-app-reverso.png') });
   log('reverso:', (await m.textContent('.gafete__contacto')).replace(/\s+/g, ' ').trim());
+  await m.click('[data-voltear]');
+  await esperar(800);
+  // QR en grande para escanear
+  await m.click('.gafete-acciones [data-qr-grande]');
+  await m.waitForSelector('.qr-grande svg');
+  await esperar(1200);
+  await m.screenshot({ path: path.join(OUT, 'g6b-app-qr-grande.png') });
+  log('QR en grande:', (await m.textContent('.qr-grande__reloj')).trim(), '| tamaño:', await m.$eval('.qr-grande__qr', (x) => `${Math.round(x.getBoundingClientRect().width)} px`));
+  await m.click('.qr-grande');
+  await m.waitForSelector('.qr-grande', { state: 'detached' });
+  // Tocar el QR de la tarjeta también lo abre en grande
+  await m.click('.gafete__frente .gafete__qr');
+  await m.waitForSelector('.qr-grande');
+  await m.keyboard.press('Escape');
+  await m.waitForSelector('.qr-grande', { state: 'detached' });
   const url = await m.evaluate(async () => (await (await import('./js/db.js')).kvGet('gafete')).verificar_url);
 
   // Sin internet: el gafete sigue ahí
