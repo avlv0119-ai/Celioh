@@ -6,6 +6,7 @@
  *     orden:  reciente (defecto) | antigua | empleado
  *     todo=1  → sin paginar (para exportar a Excel, máximo 20 000)
  * GET ?id=N  → detalle con el historial de correcciones
+ * GET ?id=N&foto=1 → { url } enlace firmado a la selfie
  */
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/checadas.php';
@@ -13,6 +14,15 @@ require __DIR__ . '/../lib/checadas.php';
 metodo('GET');
 $admin = requerir_admin();
 $org = (int) $admin['organizacion_id'];
+
+if (isset($_GET['id'], $_GET['foto'])) {
+    require_once __DIR__ . '/../lib/archivos.php';
+    $f = fila('SELECT id, foto FROM checadas WHERE id = ? AND organizacion_id = ?', [(int) $_GET['id'], $org]);
+    if (!$f || !$f['foto']) {
+        fallar('Esta checada no tiene selfie.', 404);
+    }
+    responder(['url' => enlace_firmado((int) $f['id'], 'foto', 'a' . $admin['id'])]);
+}
 
 if (isset($_GET['id'])) {
     $r = checadas_efectivas('c.id = ? AND c.organizacion_id = ?', [(int) $_GET['id'], $org]);

@@ -23,6 +23,7 @@ function sede_json(array $s): array
         'longitud' => (float) $s['longitud'],
         'radio_metros' => (int) $s['radio_metros'],
         'zona_horaria' => $s['zona_horaria'],
+        'pedir_foto' => !empty($s['pedir_foto']),
         'activo' => (bool) $s['activo'],
         'colaboradores' => isset($s['colaboradores']) ? (int) $s['colaboradores'] : null,
     ];
@@ -47,6 +48,7 @@ function campos_sede(array $d): array
         'longitud' => round($lng, 7),
         'radio_metros' => (int) ($radio ?? 150),
         'zona_horaria' => $tz,
+        'pedir_foto' => !empty($d['pedir_foto']) ? 1 : 0,
     ];
 }
 
@@ -62,8 +64,8 @@ if ($m === 'GET') {
 if ($m === 'POST') {
     $c = campos_sede(cuerpo_json());
     q(
-        'INSERT INTO sedes (organizacion_id, nombre, ciudad, latitud, longitud, radio_metros, zona_horaria) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [$org, $c['nombre'], $c['ciudad'], $c['latitud'], $c['longitud'], $c['radio_metros'], $c['zona_horaria']]
+        'INSERT INTO sedes (organizacion_id, nombre, ciudad, latitud, longitud, radio_metros, zona_horaria, pedir_foto) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [$org, $c['nombre'], $c['ciudad'], $c['latitud'], $c['longitud'], $c['radio_metros'], $c['zona_horaria'], $c['pedir_foto']]
     );
     $nueva = fila('SELECT * FROM sedes WHERE id = ?', [db()->lastInsertId()]);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'sede.crear', 'sede', (int) $nueva['id'], null, null, sede_json($nueva));
@@ -82,8 +84,8 @@ if ($m === 'PUT') {
     $d = cuerpo_json();
     $c = campos_sede($d);
     q(
-        'UPDATE sedes SET nombre = ?, ciudad = ?, latitud = ?, longitud = ?, radio_metros = ?, zona_horaria = ? WHERE id = ? AND organizacion_id = ?',
-        [$c['nombre'], $c['ciudad'], $c['latitud'], $c['longitud'], $c['radio_metros'], $c['zona_horaria'], $id, $org]
+        'UPDATE sedes SET nombre = ?, ciudad = ?, latitud = ?, longitud = ?, radio_metros = ?, zona_horaria = ?, pedir_foto = ? WHERE id = ? AND organizacion_id = ?',
+        [$c['nombre'], $c['ciudad'], $c['latitud'], $c['longitud'], $c['radio_metros'], $c['zona_horaria'], $c['pedir_foto'], $id, $org]
     );
     $despues = fila('SELECT * FROM sedes WHERE id = ?', [$id]);
     auditar($org, 'admin', (int) $admin['id'], $admin['nombre'], 'sede.editar', 'sede', $id, texto($d, 'motivo', 500), sede_json($antes), sede_json($despues));

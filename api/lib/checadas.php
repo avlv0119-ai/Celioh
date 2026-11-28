@@ -83,6 +83,28 @@ function registrar_checada(array $emp, $c, array $ctx): array
     if (($conf['biometria'] ?? 'opcional') === 'requerida' && in_array($verif, ['ninguna', 'pin'], true)) {
         $motivos[] = $verif === 'pin' ? 'Verificada con PIN en lugar de biometría' : 'Sin verificación de identidad';
     }
+    // --- Ubicación falsa ---
+    $simulada = isset($c['ubicacion_simulada']) ? ((bool) $c['ubicacion_simulada'] ? 1 : 0) : null;
+    if ($simulada) {
+        $motivos[] = 'Ubicación falsa: el teléfono usa una app de GPS simulado';
+    }
+    if ($precision !== null && $precision < 0.5 && $lat !== null) {
+        $motivos[] = 'Precisión imposible (0 m): posible ubicación simulada';
+    }
+    if ($lat !== null && $lng !== null && ($m = viaje_imposible((int) $emp['id'], $tsMs, $lat, $lng))) {
+        $motivos[] = $m;
+    }
+
+    // --- Selfie (si la sede la pide) ---
+    $foto = null;
+    if (!empty($c['foto']) && is_string($c['foto'])) {
+        $foto = guardar_selfie((int) $emp['organizacion_id'], $c['foto']);
+        if ($foto === null) {
+            $motivos[] = 'La selfie llegó dañada';
+        }
+    } elseif (!empty($ctx['pedir_foto'])) {
+        $motivos[] = 'Sin selfie (esta sede la pide al checar)';
+    }
     $sospechosa = count($motivos) > 0;
 
     // --- Corte de nómina ---
@@ -99,15 +121,15 @@ function registrar_checada(array $emp, $c, array $ctx): array
         q(
             'INSERT INTO checadas (uuid, organizacion_id, empleado_id, sede_id, tipo, ocurrida_utc, zona_horaria, fecha_local,
                 ts_dispositivo_ms, latitud, longitud, precision_m, modalidad, dentro_radio_app, distancia_m, fuera_radio,
-                verificacion, biometria_valida, perf_now_ms, ancla_servidor_ms, ancla_dispositivo_ms, ancla_perf_ms,
+                ubicacion_simulada, foto, verificacion, biometria_valida, perf_now_ms, ancla_servidor_ms, ancla_dispositivo_ms, ancla_perf_ms,
                 desfase_sync_ms, max_visto_ms, sospechosa, motivo_sospecha, fuera_de_corte, corte_aplicable_utc, origen, recibida_utc)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [
                 $uuid, $emp['organizacion_id'], $emp['id'], $sede['id'] ?? null, $tipo,
                 $ocurrida->format('Y-m-d H:i:s.v'), $tz, $fechaLocal, $tsMs,
                 $lat, $lng, $precision, $emp['modalidad'], $dentroApp,
                 $distancia === null ? null : round($distancia, 2), $fueraRadio,
-                $verif, $bioValida,
+                $simulada, $foto, $verif, $bioValida,
                 $floatOrNull($c['perf_ms'] ?? null), $intOrNull($ancla['servidor_ms'] ?? null),
                 $intOrNull($ancla['dispositivo_ms'] ?? null), $floatOrNull($ancla['perf_ms'] ?? null),
                 $ctx['desfase_sync_ms'], $intOrNull($c['max_visto_ms'] ?? null),
@@ -127,6 +149,49 @@ function registrar_checada(array $emp, $c, array $ctx): array
 
     $banderas = ['sospechosa' => $sospechosa, 'fuera_radio' => (bool) $fueraRadio, 'fuera_de_corte' => (bool) $fueraCorte];
     return $base + ['estado' => 'registrada', 'id' => (int) db()->lastInsertId(), 'banderas' => $banderas];
+}
+
+/**
+ * ¿Es físicamente imposible llegar desde la checada anterior? (más de 5 km a más
+ * de 200 km/h). Delata ubicaciones falsas que saltan de un lugar a otro.
+ */
+function viaje_imposible(int $empId, int $tsMs, float $lat, float $lng): ?string
+{
+    $ant = fila(
+        'SELECT latitud, longitud, ocurrida_utc FROM checadas WHERE empleado_id = ? AND latitud IS NOT NULL
+            AND ocurrida_utc < ? ORDER BY ocurrida_utc DESC LIMIT 1',
+        [$empId, utc_desde_ms($tsMs)->format('Y-m-d H:i:s.v')]
+    );
+    if (!$ant) {
+        return null;
+    }
+    $km = haversine($lat, $lng, (float) $ant['latitud'], (float) $ant['longitud']) / 1000;
+    $horas = max(1 / 60, ($tsMs - ms_desde_utc($ant['ocurrida_utc'])) / 3600000);
+    if ($km > 5 && $km / $horas > 200) {
+        return sprintf('Ubicación imposible: %.0f km en %s desde su checada anterior', $km,
+            $horas < 1 ? round($horas * 60) . ' min' : round($horas, 1) . ' h');
+    }
+    return null;
+}
+
+/** Guarda la selfie (JPEG en base64, puede venir como data URL). Devuelve la ruta o null si no es una imagen. */
+function guardar_selfie(int $orgId, string $b64): ?string
+{
+    $b64 = preg_replace('#^data:image/[a-z]+;base64,#', '', $b64);
+    if (strlen($b64) > 400000) {
+        return null;
+    }
+    $datos = base64_decode($b64, true);
+    if ($datos === false || !@getimagesizefromstring($datos)) {
+        return null;
+    }
+    require_once __DIR__ . '/archivos.php';
+    try {
+        [$contenido, $ext] = procesar_imagen($datos);
+        return guardar_archivo($orgId, 'checadas', $contenido, $ext);
+    } catch (Throwable $e) {
+        return null;
+    }
 }
 
 function banderas_de(array $r): array
@@ -204,6 +269,8 @@ function formatear_checada(array $r, bool $detalleAdmin = false): array
             'distancia_m' => $r['distancia_m'] !== null ? (float) $r['distancia_m'] : null,
             'dentro_radio_app' => $r['dentro_radio_app'] === null ? null : (bool) $r['dentro_radio_app'],
             'verificacion' => $r['verificacion'],
+            'tiene_foto' => !empty($r['foto']),
+            'ubicacion_simulada' => isset($r['ubicacion_simulada']) ? ($r['ubicacion_simulada'] === null ? null : (bool) $r['ubicacion_simulada']) : null,
             'biometria_valida' => $r['biometria_valida'] === null ? null : (bool) $r['biometria_valida'],
             'ts_dispositivo_ms' => (int) $r['ts_dispositivo_ms'],
             'desfase_sync_ms' => $r['desfase_sync_ms'] !== null ? (int) $r['desfase_sync_ms'] : null,

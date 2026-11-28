@@ -27,6 +27,10 @@ function vista_config(int $org): array
             'precision_max_m' => (int) $c['precision_max_m'],
             'biometria' => $c['biometria'],
             'ultimo_recordatorio' => $c['ultimo_recordatorio'],
+            'foto_home_office' => ($c['foto_home_office'] ?? '0') === '1',
+            'extra_minimo_min' => (int) ($c['extra_minimo_min'] ?? 30),
+            'festivos_extra' => array_values(array_filter(explode(',', (string) ($c['festivos_extra'] ?? '')))),
+            'vacaciones_desde' => $c['vacaciones_desde'] ?? null,
         ],
         'corte' => info_corte($c, zona_valida($o['zona_horaria'])),
         'organizacion' => $o,
@@ -66,6 +70,20 @@ if (isset($d['precision_max_m'])) {
 if (isset($d['biometria'])) {
     if (!in_array($d['biometria'], ['opcional', 'requerida'], true)) fallar('Valor de biometría inválido.', 422, ['campo' => 'biometria']);
     $cambios['biometria'] = $d['biometria'];
+}
+if (isset($d['foto_home_office'])) {
+    $cambios['foto_home_office'] = $d['foto_home_office'] ? '1' : '0';
+}
+if (isset($d['extra_minimo_min'])) {
+    $cambios['extra_minimo_min'] = (string) (int) numero($d, 'extra_minimo_min', 0, 120);
+}
+if (isset($d['festivos_extra'])) {
+    $fs = array_values(array_unique(array_filter(array_map(fn($f) => fecha_ymd((string) $f), (array) $d['festivos_extra']))));
+    sort($fs);
+    if (count($fs) > 20) {
+        fallar('Máximo 20 días de descanso propios.', 422, ['campo' => 'festivos_extra']);
+    }
+    $cambios['festivos_extra'] = implode(',', $fs);
 }
 $hora = $cambios['recordatorio_hora'] ?? $antes['configuracion']['recordatorio_hora'];
 $corte = $cambios['corte_hora'] ?? $antes['configuracion']['corte_hora'];

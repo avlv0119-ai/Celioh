@@ -17,6 +17,7 @@ function sede_publica(?array $s): ?array
         'longitud' => (float) $s['longitud'],
         'radio_metros' => (int) $s['radio_metros'],
         'zona_horaria' => $s['zona_horaria'],
+        'pedir_foto' => !empty($s['pedir_foto']),
     ];
 }
 
@@ -80,6 +81,15 @@ function horario_publico(?array $h): ?array
     ];
 }
 
+/** ¿Se pide selfie al checar? En sitio: si su sede lo pide; en home office: si la empresa lo pide. */
+function pide_foto(array $emp, ?array $sede, array $conf): bool
+{
+    if ($emp['modalidad'] === 'sitio') {
+        return $sede && !empty($sede['pedir_foto']);
+    }
+    return ($conf['foto_home_office'] ?? '0') === '1';
+}
+
 function sede_de(array $emp): ?array
 {
     if (empty($emp['sede_id'])) {
@@ -116,6 +126,7 @@ function datos_perfil(array $emp): array
         'zona_horaria' => $tz,
         'politicas' => [
             'biometria' => $conf['biometria'],
+            'pedir_foto' => pide_foto($emp, $sede, $conf),
             'precision_max_m' => (int) $conf['precision_max_m'],
             'tolerancia_reloj_min' => (int) $conf['tolerancia_reloj_min'],
         ],

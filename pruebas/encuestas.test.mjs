@@ -2,27 +2,37 @@
 //   CELIOH_API=http://127.0.0.1:8090/api node --test pruebas/encuestas.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 const API = process.env.CELIOH_API || 'http://127.0.0.1:8090/api';
+const sufijo = crypto.randomBytes(3).toString('hex');
+const UNIDAD = `Unidad ${sufijo} (PRUEBA)`;
+const num = { ana: `A${sufijo}`, bruno: `B${sufijo}`, carla: `C${sufijo}`, diego: `D${sufijo}` };
 async function llamar(ruta, { metodo = 'GET', token, cuerpo } = {}) {
   const r = await fetch(`${API}/${ruta}`, { method: metodo, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   return { status: r.status, datos: await r.json() };
 }
-const entrar = async (numero, pin) => (await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero, pin } })).datos.token;
+const entrar = async (numero) => (await llamar('empleado/login.php', { metodo: 'POST', cuerpo: { empresa: 'demo', numero, pin: '2468' } })).datos.token;
 
 let admin; let plantillas; const emp = {};
 test('preparación', async () => {
   admin = (await llamar('admin/sesion.php', { metodo: 'POST', cuerpo: { correo: 'admin@celioh.demo', password: 'Celioh2026!' } })).datos.token;
   plantillas = (await llamar('admin/encuestas.php?plantillas=1', { token: admin })).datos.plantillas;
   assert.equal(plantillas.nom035_guia1.preguntas.length, 20);
-  emp.ana = await entrar('1001', '1234'); emp.bruno = await entrar('1002', '2345'); emp.carla = await entrar('2001', '3456'); emp.diego = await entrar('2002', '4567');
+  // Colaboradores propios: Ana y Bruno en el departamento «Eventos», todos en la misma unidad
+  for (const [k, n] of Object.entries(num)) {
+    const r = await llamar('admin/empleados.php', { metodo: 'POST', token: admin, cuerpo: { numero: n, nombre: `${k} ${sufijo} (PRUEBA)`, modalidad: 'home_office', pin: '2468',
+      unidad: UNIDAD, departamento: ['ana', 'bruno'].includes(k) ? `Eventos ${sufijo}` : `Otros ${sufijo}` } });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    emp[k] = await entrar(n);
+  }
   assert.ok(emp.ana && emp.bruno && emp.carla && emp.diego);
 });
 
 let clima;
 test('encuesta anónima de clima: sin nombres y resultados ocultos hasta 3 respuestas', async () => {
   const p = plantillas.clima;
-  const r = await llamar('admin/encuestas.php', { metodo: 'POST', token: admin, cuerpo: { ...p, titulo: 'Clima (PRUEBA)', audiencia: 'todos', enviar_push: false } });
+  const r = await llamar('admin/encuestas.php', { metodo: 'POST', token: admin, cuerpo: { ...p, titulo: 'Clima (PRUEBA)', audiencia: 'unidad', unidad: UNIDAD, enviar_push: false } });
   assert.equal(r.status, 201, JSON.stringify(r.datos));
   clima = r.datos.encuesta.id;
   assert.equal(r.datos.encuesta.anonima, true);
@@ -56,7 +66,7 @@ test('encuesta anónima de clima: sin nombres y resultados ocultos hasta 3 respu
 
 test('confirmación de evento: pregunta condicional', async () => {
   const p = plantillas.evento;
-  const r = await llamar('admin/encuestas.php', { metodo: 'POST', token: admin, cuerpo: { ...p, titulo: 'Posada (PRUEBA)', audiencia: 'unidad', unidad: 'Corporativo' } });
+  const r = await llamar('admin/encuestas.php', { metodo: 'POST', token: admin, cuerpo: { ...p, titulo: 'Posada (PRUEBA)', audiencia: 'departamento', departamento: `Eventos ${sufijo}` } });
   assert.equal(r.status, 201, JSON.stringify(r.datos));
   const id = r.datos.encuesta.id;
   assert.equal(r.datos.encuesta.destinatarios, 2);
@@ -70,12 +80,12 @@ test('confirmación de evento: pregunta condicional', async () => {
   assert.equal(det.datos.individuales.length, 2);
   assert.equal(det.datos.pendientes.length, 0);
   const carla = await llamar('empleado/encuestas.php', { token: emp.carla });
-  assert.ok(!carla.datos.pendientes.some((x) => x.id === id), 'Carla no es de Corporativo');
+  assert.ok(!carla.datos.pendientes.some((x) => x.id === id), 'Carla no es del departamento');
 });
 
 test('NOM-035 Guía I: identifica quién requiere valoración clínica', async () => {
   const p = plantillas.nom035_guia1;
-  const r = await llamar('admin/encuestas.php', { metodo: 'POST', token: admin, cuerpo: { ...p, anonima: true, audiencia: 'todos' } });
+  const r = await llamar('admin/encuestas.php', { metodo: 'POST', token: admin, cuerpo: { ...p, anonima: true, audiencia: 'unidad', unidad: UNIDAD } });
   assert.equal(r.status, 201);
   assert.equal(r.datos.encuesta.anonima, false, 'la Guía I nunca es anónima');
   const id = r.datos.encuesta.id;
@@ -92,9 +102,8 @@ test('NOM-035 Guía I: identifica quién requiere valoración clínica', async (
   const bruno = await llamar('empleado/encuestas.php', { metodo: 'POST', token: emp.bruno, cuerpo: { id, respuestas: { ...no, p1: 'si' } } });
   assert.equal(bruno.datos.campo, 'p7');
   const det = await llamar(`admin/encuestas.php?id=${id}`, { token: admin });
-  assert.deepEqual(det.datos.nom035.requieren_valoracion.map((x) => x.numero), ['2001']);
-  const pend = det.datos.pendientes.map((x) => x.numero);
-  assert.ok(pend.includes('1002') && !pend.includes('2001') && !pend.includes('2002') && !pend.includes('1001'));
+  assert.deepEqual(det.datos.nom035.requieren_valoracion.map((x) => x.numero), [num.carla]);
+  assert.deepEqual(det.datos.pendientes.map((x) => x.numero), [num.bruno]);
 });
 
 test('cerrar: ya no se puede contestar', async () => {

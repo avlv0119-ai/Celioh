@@ -31,9 +31,12 @@ if (count($lista) > MAX_LOTE) {
 
 $servidorMs = servidor_ms();
 $desfase = isset($d['dispositivo_ms']) && is_numeric($d['dispositivo_ms']) ? (int) $d['dispositivo_ms'] - $servidorMs : null;
+$sede = sede_de($emp);
+$conf = config_org((int) $emp['organizacion_id']);
 $ctx = [
-    'sede' => sede_de($emp),
-    'conf' => config_org((int) $emp['organizacion_id']),
+    'sede' => $sede,
+    'conf' => $conf,
+    'pedir_foto' => pide_foto($emp, $sede, $conf),
     'servidor_ms' => $servidorMs,
     'desfase_sync_ms' => $desfase,
 ];
