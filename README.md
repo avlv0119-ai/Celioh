@@ -97,6 +97,7 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 > - `002_ficha_y_horarios.sql`: ficha del colaborador y horarios por día.
 > - `003_imagenes_unidad_recibos.sql`: avisos con imágenes y por unidad, y recibos de nómina.
 > - `004_flujos_animaciones.sql`: flujos automáticos de avisos y animación al abrir un aviso.
+> - `005_solicitudes_encuestas.sql`: solicitudes (vacaciones, permisos, incapacidades, justificantes, checadas olvidadas), encuestas y NOM-035, selfie al checar y ubicación falsa.
 >
 > Si importas `schema.sql` por primera vez, no hace falta ninguna.
 
@@ -194,6 +195,12 @@ php ~/domains/tu-dominio.com/public_html/api/cron/recordatorio_corte.php --simul
 
 El día y la hora del corte se cambian en **Hub → Configuración → Corte de nómina**.
 
+Este mismo cron también:
+- **Respalda la base de datos** una vez al día (se guardan los últimos 14 en `api/archivos/respaldos`, que no se abre desde la web). Los ves y descargas en **Hub → Configuración → Salud del sistema y respaldos**. Para restaurar uno: phpMyAdmin → tu base → Importar → el `.sql.gz`.
+- Ejecuta los **flujos de avisos** y deja una marca para que el Hub sepa que el cron está vivo.
+
+Las fotos, PDF y XML (selfies, incapacidades, recibos) viven en `api/archivos`: inclúyela en los respaldos de Hostinger (hPanel → Archivos → Respaldos).
+
 ---
 
 ## 6. Generar el APK de Android
@@ -240,7 +247,15 @@ El APK queda en `app/android/app/build/outputs/apk/debug/app-debug.apk`. Cópial
 
 Para un APK de producción firmado, usa **Build → Generate Signed Bundle / APK** en Android Studio y guarda el `.jks` en un lugar seguro, nunca en el repositorio.
 
-### 6.4 Cada vez que cambies la app
+### 6.4 Actualizaciones sin reinstalar (desde la 1.5)
+Desde la versión 1.5 la app Android **se actualiza sola**: al abrirla con internet le pregunta a tu servidor si hay una versión nueva, la descarga (revisando cada archivo con su huella) y la usa la siguiente vez que se abre. Así, cada ZIP que subas a Hostinger llega también a Android, sin recompilar ni reinstalar.
+
+- Solo hay que **compilar e instalar el APK una vez** con la 1.5 (trae el plugin nativo que hace la descarga).
+- Si una versión nueva no logra arrancar dos veces seguidas, Android **regresa sola** a la que venía en el APK.
+- Un APK nuevo siempre usa su propia copia (lo descargado antes se ignora).
+- Hay que recompilar solo cuando cambie la parte nativa (permisos, plugins). En ese caso subimos `NATIVO_MIN` en `config.js` y los teléfonos con el APK viejo dejan de recibir actualizaciones en vivo hasta reinstalar.
+
+Si cambias la parte nativa:
 ```bash
 npm run android:sync
 ```
@@ -320,7 +335,7 @@ Primero vuelve a cargar la base desde `api/schema.sql`. Después corre:
 ```bash
 CELIOH_API=http://127.0.0.1:8090/api CELIOH_CONFIG=$PWD/api/config.php node --test --test-concurrency=1 "pruebas/*.test.mjs"
 ```
-Son 38 pruebas de la API. Cubren:
+Son 84 pruebas de la API. Cubren:
 - Login y bloqueo de cuentas.
 - Idempotencia por UUID.
 - Geocerca.
@@ -331,6 +346,7 @@ Son 38 pruebas de la API. Cubren:
 - Avisos: audiencias, lectura y confirmación, retiro y avisos de corrección.
 - Ficha del colaborador (validación y duplicados), importación de Excel y horarios por día.
 - Aislamiento entre empresas.
+- Solicitudes y saldo de vacaciones, prenómina, encuestas y NOM-035, selfie y ubicación falsa, salud y respaldos.
 
 Pruebas de punta a punta con Playwright (necesitan `npm i -D playwright`):
 ```bash
@@ -342,6 +358,7 @@ node pruebas/hub.e2e.cjs ./capturas
 - `app.e2e.cjs` revisa checar en línea, sin internet, recargar sin señal, el envío al volver la señal, el rechazo fuera del radio, los avisos (incluida la lectura sin señal) y la pantalla de instalación del iPhone.
 - `hub.e2e.cjs` revisa el login, los KPIs, filtros, el ajuste auditado, el Excel, las altas, el mapa y el envío de avisos.
 - `ficha.e2e.cjs` revisa el editor de horarios, la importación de un Excel real con tus columnas, la ficha y la exportación.
+- `v15.e2e.cjs` revisa solicitudes (app → Hub → app), encuestas, la selfie al checar (con una cámara simulada), la prenómina con su Excel y la salud del sistema.
 
 La lista de pruebas manuales en teléfonos reales está en **[PRUEBAS.md](PRUEBAS.md)**.
 
@@ -489,6 +506,31 @@ Avisos que se mandan solos. Hay plantillas listas para empezar:
 - **Privacidad:** cada colaborador solo ve los suyos. Los archivos se guardan en una carpeta que la web no puede abrir (`api/archivos/`, o la que pongas en `almacen` de `config.php`; mejor si está fuera de `public_html`). Se descargan con un enlace firmado que vence en 15 minutos.
 - **Respaldo:** incluye la carpeta de archivos en tus respaldos, además de la base de datos.
 
+### Solicitudes y vacaciones (Hub → Solicitudes)
+- Desde la app (**Inicio → Vacaciones y permisos** o **Perfil**) cada quien pide: **vacaciones**, **permiso** (días u horas), **incapacidad** (con foto del papel del IMSS), **justificante** (retardo, falta o salida temprano) u **olvidé checar**.
+- La app calcula los días laborables según su horario y sin festivos de ley («Son 4 días laborables; Navidad no cuenta»).
+- RH aprueba o rechaza (el rechazo pide motivo) y a la persona le llega un aviso con la respuesta. Al aprobar una checada olvidada, la checada se agrega sola a su historial (marcada «agregada por RH»). Un permiso se marca con o sin goce de sueldo.
+- **Registrar ausencia**: RH captura lo que le entregan en papel (queda aprobado).
+- **Saldo de vacaciones (LFT art. 76, reforma 2023)**: 12 días el primer año, 14 el segundo… 22 del 6.º al 10.º y +2 cada 5 años. Celioh suma los días en cada aniversario a partir de la fecha en que empiezan a usarlo; el saldo que cada persona traía se captura una vez con **Capturar saldos** (plantilla de Excel). También hay ajustes manuales con motivo.
+- Festivos de ley (art. 74) incluidos: 1 ene, 1.er lunes de feb, 3.er lunes de mar, 1 may, 16 sep, 3.er lunes de nov, 25 dic y el 1 oct de cada seis años. Los días propios de la empresa se agregan en Configuración.
+
+### Prenómina (Hub → Prenómina)
+Por persona y periodo (por defecto, el último corte cerrado): días programados y trabajados, faltas (y justificadas), retardos y minutos, horas trabajadas, **horas extra dobles y triples** (LFT 66–68: las primeras 9 de cada semana dobles, el resto triples, desde un mínimo configurable), descansos y festivos trabajados, domingos trabajados (prima dominical), vacaciones, permisos con y sin goce, incapacidad y jornadas sin salida. Se exporta a Excel con tres hojas (Prenómina, Por día y Notas) para tu contador. **Celioh no calcula montos**: entrega los conceptos.
+
+### Encuestas y NOM-035 (Hub → Encuestas)
+- Plantillas: **NOM-035 Guía de referencia I** (acontecimientos traumáticos severos), **clima laboral** (anónima) y **confirmar asistencia**; o en blanco (sí/no, opción, varias, escala 1–5, texto).
+- Llegan a la app como aviso (con notificación) y se contestan ahí. Las preguntas condicionales aparecen solas (en la Guía I, las secciones II a IV solo si contestó «sí» en la I).
+- En las **anónimas** no se guarda quién contestó qué (ni la hora) y los resultados se muestran desde 3 respuestas.
+- La **Guía I** nunca es anónima: el Hub lista a quién canalizar a valoración clínica según el criterio de la norma. Las Guías II y III (riesgo psicosocial) no están incluidas todavía.
+- Resultados con barras, promedio y comentarios; exportación a Excel; recordatorio a quien falta; cerrar y reabrir.
+
+### Selfie al checar y ubicación falsa
+- **Selfie**: se activa por sede (Hub → Sedes → «Pedir selfie al checar») y para home office en Configuración. La app abre la cámara frontal en el flujo de checar; la foto (480 px) viaja con la checada (también sin internet) y solo RH la ve en el detalle de la checada. Si no hay cámara o permiso, se puede seguir sin foto y la checada queda marcada para revisión. **Antes de activarla, avisa a tu equipo (aviso de privacidad).**
+- **Ubicación falsa**: en Android, la app pregunta al sistema si la ubicación viene de una app de GPS falso y la checada queda marcada. En todas las plataformas, el servidor marca las **ubicaciones imposibles** (más de 5 km a más de 200 km/h desde la checada anterior) y la precisión de 0 m.
+
+### Salud del sistema (Hub → Configuración, y aviso en Inicio)
+Revisa que el cron corra, que haya respaldos recientes, que nadie use la contraseña de la demo, que no queden colaboradores DEMO, que las notificaciones y la clave `secreto` estén configuradas.
+
 ### Empresa y administradores
 - **Código de empresa** (Configuración → Empresa): es lo que tus colaboradores escriben al iniciar sesión.
   - Solo minúsculas, números o guion, y no puede repetirse con otra empresa.
@@ -514,6 +556,9 @@ Avisos que se mandan solos. Hay plantillas listas para empezar:
 - **Tokens:** son 32 bytes aleatorios y en la base solo se guarda su SHA-256. Los de colaborador vencen a los 30 días y se renuevan al sincronizar; los de administrador vencen a las 8 horas.
 - **CORS:** solo acepta orígenes de la lista blanca de `config.php`.
 - **Secretos:** la base y las llaves VAPID viven solo en `config.php` (en `.gitignore`), y el `.htaccess` bloquea `lib/`, `cron/`, `tools/` y `config.php`.
+- **Archivos privados:** selfies, incapacidades, recibos y respaldos viven en `api/archivos` (bloqueada desde la web). Se abren con enlaces firmados que vencen en 15 minutos; una selfie solo la abre un administrador de esa empresa. Las imágenes se recodifican (sin metadatos ni GPS).
+- **Encuestas anónimas:** no guardan quién contestó qué ni la hora (solo el día) y no muestran resultados con menos de 3 respuestas.
+- **Respaldos:** no incluyen los tokens de sesión; si en el servidor hay varias empresas, un administrador de empresa no puede descargarlos.
 - **Ubicación:** solo se toma al checar; no hay rastreo continuo.
 - **Biometría:** la del propio teléfono. Celioh. nunca recibe ni guarda rostros ni huellas.
 - **Hub:** la sesión del administrador vive en `sessionStorage` y se borra al cerrar la pestaña.
@@ -525,7 +570,7 @@ No afirmamos cumplimiento legal (LFPDPPP, NOM-035, etc.) sin una revisión espec
 ## 12. Limitaciones conocidas y siguientes fases
 
 **Limitaciones conocidas:**
-- **GPS y fraude:** el GPS no garantiza que no haya fraude; un teléfono con ubicación simulada puede engañarlo. El servidor recalcula la geocerca, pero no puede detectar ubicaciones falsas.
+- **GPS y fraude:** el GPS no garantiza que no haya fraude. Android avisa de las apps de GPS falso y el servidor detecta saltos imposibles, pero en iPhone y en el navegador una ubicación simulada con cuidado puede pasar. La selfie por sede ayuda donde importa.
 - **`performance.now()`:** se reinicia al cerrar la app. Si alguien adelanta el reloj, checa sin señal y luego lo regresa antes de sincronizar, solo se detecta si la app siguió abierta o si hubo un contacto posterior con el servidor.
 - **Fuentes externas:** Open-Meteo (clima) y Nominatim (búsqueda de direcciones en el Hub) son servicios gratuitos con límites de uso. Si fallan, la checada y el mapa siguen funcionando.
 - **Logo:** está trazado a partir de **Utendo** (LyonsType, comercial). Los archivos de la fuente **no** se incluyen en el repositorio.
@@ -533,9 +578,8 @@ No afirmamos cumplimiento legal (LFPDPPP, NOM-035, etc.) sin una revisión espec
 
 **Siguientes fases** (fuera de esta entrega, según la especificación):
 - Avisos programados (enviar en una fecha futura) y avisos con archivos adjuntos.
-- Solicitudes (vacaciones, permisos, correcciones pedidas por el colaborador).
-- Incidencias con aprobación y tiempo extra autorizado.
-- Turnos rotativos y flexibles, y días festivos.
+- Tiempo extra autorizado previamente y turnos rotativos o flexibles.
+- NOM-035 Guías II y III (riesgo psicosocial y entorno organizacional).
 - Roles de supervisor, RRHH y nóminas, más el superadministrador Nembo.
 - Importar colaboradores desde CSV o Excel.
 - Reportes en PDF.

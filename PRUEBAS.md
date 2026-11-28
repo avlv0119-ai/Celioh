@@ -147,6 +147,34 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] **Quitar** un recibo con motivo. **Esperado:** deja de verse en la app y queda en Auditoría.
 - [ ] **En Hostinger:** abre `https://celioh.tu-dominio.com/api/archivos/`. **Esperado:** «Forbidden» (la carpeta no se puede ver desde la web).
 
+### Solicitudes y vacaciones
+- [ ] En el Hub → Solicitudes → Saldos de vacaciones → **Capturar saldos**: descarga la plantilla, pon 10 a una persona y súbela. **Esperado:** su saldo dice 10 días.
+- [ ] En la app de esa persona → Inicio → **Vacaciones y permisos** → Pedir algo → Vacaciones, elige lunes a viernes. **Esperado:** «Son 5 días laborables» (o menos si hay festivo, con su nombre).
+- [ ] Pide más días de los que tiene. **Esperado:** «Solo tienes 10 días disponibles…».
+- [ ] En el Hub aparece la solicitud en Inicio y en el menú (insignia). Apruébala. **Esperado:** en la app llega un aviso «✓ Aprobada: Vacaciones…» y el saldo baja.
+- [ ] Pide «Olvidé checar» de ayer a las 6:05 p. m.; en el Hub apruébala. **Esperado:** la checada aparece en Asistencia como agregada por RH.
+- [ ] Pide una incapacidad con foto. **Esperado:** en el Hub, «Ver documento» abre la foto.
+
+### Prenómina
+- [ ] Hub → Prenómina. **Esperado:** el último corte cerrado, con faltas, retardos, horas extra y ausencias por persona. Toca a alguien para ver su detalle por día.
+- [ ] **Exportar a Excel**. **Esperado:** un archivo con hojas Prenómina, Por día y Notas.
+
+### Encuestas y NOM-035
+- [ ] Hub → Encuestas → Nueva → Clima laboral → Enviar. **Esperado:** en la app aparece «Encuesta por contestar» en Inicio y como aviso.
+- [ ] Contéstala. **Esperado:** «¡Gracias por contestar!» y ya no aparece. En el Hub, los resultados se muestran a partir de 3 respuestas.
+- [ ] NOM-035: contesta «sí» en «¿Asaltos?» y «sí» en dos preguntas de la sección IV. **Esperado:** en los resultados, esa persona aparece en «Requieren valoración clínica».
+
+### Selfie y ubicación falsa
+- [ ] Hub → Sedes → edita una sede → «Pedir selfie al checar». En la app de alguien de esa sede, checa. **Esperado:** aparece el paso «Foto» con la cámara frontal; en el Hub, el detalle de la checada muestra la selfie.
+- [ ] Niega el permiso de cámara y continúa sin foto. **Esperado:** la checada se guarda pero queda «sospechosa: Sin selfie».
+- [ ] En Android, con una app de GPS falso activa, checa. **Esperado:** la checada queda marcada «Ubicación falsa».
+
+### Android: actualización en vivo
+- [ ] Con el APK 1.5 instalado, sube una versión nueva al servidor (por ejemplo cambia `VERSION` en `config.js`). Abre la app con internet, ciérrala y vuelve a abrirla. **Esperado:** Perfil muestra la versión nueva sin reinstalar.
+
+### Salud del sistema
+- [ ] Hub → Configuración → **Salud del sistema y respaldos**. **Esperado:** dice si el cron corre, si hay respaldos, si la cuenta demo sigue con su contraseña y si hay colaboradores DEMO. **Respaldar ahora** crea uno y se puede descargar.
+
 ### Colaboradores y horarios
 - [ ] **Hub → Horarios → Nuevo horario:** lunes a viernes 9–18 con 60 min de comida y sábado 9–14 sin comida. **Esperado:** el resumen en vivo dice «Lun–Vie … · Sáb …» y las horas por semana.
 - [ ] Asígnalo a un colaborador. En su app, **Mi jornada → Mi horario**. **Esperado:** muestra los dos turnos. Un sábado a las 9:05, la puntualidad dice «A tiempo».
@@ -186,6 +214,12 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 |---|---|
 | `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` + `pruebas/recibos.test.mjs` + `pruebas/version.test.mjs` + `pruebas/flujos.test.mjs` (56 casos) | ✅ 56/56 |
 | `pruebas/flujos.test.mjs` (API): bienvenida personalizada por días y una sola vez, alta posterior sin cron, recurrente en su fecha, pausa, animaciones | ✅ |
+| `pruebas/solicitudes.test.mjs` (API): saldo LFT y captura masiva, días laborables con festivos, saldo insuficiente, sin encimarse, aprobar (aviso y saldo), rechazo con motivo, con/sin goce, checada olvidada agregada, incapacidad con foto y enlace firmado, justificante, cancelar, registro de RH | ✅ |
+| `pruebas/prenomina.test.mjs` (API): semana armada con 9 h extra dobles + 0.5 triples, retardo de 25 min, falta, falta justificada, vacaciones, descanso y domingo trabajados | ✅ |
+| `pruebas/encuestas.test.mjs` (API): anónima sin nombres y oculta con menos de 3, condicionales, una sola respuesta, NOM-035 Guía I (criterio de valoración), cerrar | ✅ |
+| `pruebas/antifraude.test.mjs` (API): selfie por sede y enlace firmado, sin selfie, selfie dañada, ubicación falsa, viaje imposible, selfie en home office | ✅ |
+| `pruebas/sistema.test.mjs` (API): salud del sistema, latido del cron, respaldo, descarga y restauración en una base vacía | ✅ |
+| `pruebas/v15.e2e.cjs`: pedir vacaciones y checada olvidada en la app → aprobar en el Hub → aviso y saldo en la app; encuesta de clima de punta a punta; checar con selfie y verla en el Hub; prenómina con Excel; salud del sistema | ✅ |
 | `pruebas/flujos.e2e.cjs`: plantillas, editor con vista previa animada, flujo recurrente con próximo envío, aviso con confeti, el nuevo ingreso recibe su bienvenida animada, viewport y gestos sin zoom | ✅ |
 | `pruebas/recibos.e2e.cjs`: aviso con imagen para una unidad (solo le llega a esa unidad), subir XML+PDF con revisión (sin colaborador, PDF sobrante, sin PDF), aviso automático, recibo en la app (detalle, PDF, acuse, sin internet) y acuse en el Hub | ✅ |
 | `pruebas/version.test.mjs`: misma versión en config.js, sw.js y el Hub; todos los módulos del Hub en su import map | ✅ |
