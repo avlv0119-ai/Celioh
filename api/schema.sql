@@ -93,6 +93,12 @@ CREATE TABLE empleados (
   numero_domicilio       VARCHAR(20) NULL,
   colonia                VARCHAR(120) NULL,
   cp                     CHAR(5) CHARACTER SET ascii NULL,
+  -- Gafete virtual
+  tipo_sangre            VARCHAR(3) CHARACTER SET ascii NULL,   -- A+, O-, …
+  emergencia_nombre      VARCHAR(120) NULL,
+  emergencia_telefono    VARCHAR(10) CHARACTER SET ascii NULL,
+  foto                   VARCHAR(80) CHARACTER SET ascii NULL,  -- foto del gafete (almacén privado)
+  gafete_version         SMALLINT UNSIGNED NOT NULL DEFAULT 1,  -- al reponer el gafete sube y el QR anterior deja de valer
   pin_hash               VARCHAR(255) NOT NULL,                 -- password_hash()
   modalidad              ENUM('home_office','sitio') NOT NULL DEFAULT 'sitio',
   sede_id                INT UNSIGNED NULL,                     -- obligatoria si modalidad = sitio

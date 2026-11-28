@@ -98,6 +98,7 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 > - `003_imagenes_unidad_recibos.sql`: avisos con imágenes y por unidad, y recibos de nómina.
 > - `004_flujos_animaciones.sql`: flujos automáticos de avisos y animación al abrir un aviso.
 > - `005_solicitudes_encuestas.sql`: solicitudes (vacaciones, permisos, incapacidades, justificantes, checadas olvidadas), encuestas y NOM-035, selfie al checar y ubicación falsa.
+> - `006_gafete.sql`: gafete virtual (foto, tipo de sangre y contacto de emergencia).
 >
 > Si importas `schema.sql` por primera vez, no hace falta ninguna.
 
@@ -335,7 +336,7 @@ Primero vuelve a cargar la base desde `api/schema.sql`. Después corre:
 ```bash
 CELIOH_API=http://127.0.0.1:8090/api CELIOH_CONFIG=$PWD/api/config.php node --test --test-concurrency=1 "pruebas/*.test.mjs"
 ```
-Son 84 pruebas de la API. Cubren:
+Son 87 pruebas de la API. Cubren:
 - Login y bloqueo de cuentas.
 - Idempotencia por UUID.
 - Geocerca.
@@ -346,7 +347,7 @@ Son 84 pruebas de la API. Cubren:
 - Avisos: audiencias, lectura y confirmación, retiro y avisos de corrección.
 - Ficha del colaborador (validación y duplicados), importación de Excel y horarios por día.
 - Aislamiento entre empresas.
-- Solicitudes y saldo de vacaciones, prenómina, encuestas y NOM-035, selfie y ubicación falsa, salud y respaldos.
+- Solicitudes y saldo de vacaciones, prenómina, encuestas y NOM-035, selfie y ubicación falsa, salud y respaldos, gafete virtual.
 
 Pruebas de punta a punta con Playwright (necesitan `npm i -D playwright`):
 ```bash
@@ -358,6 +359,7 @@ node pruebas/hub.e2e.cjs ./capturas
 - `app.e2e.cjs` revisa checar en línea, sin internet, recargar sin señal, el envío al volver la señal, el rechazo fuera del radio, los avisos (incluida la lectura sin señal) y la pantalla de instalación del iPhone.
 - `hub.e2e.cjs` revisa el login, los KPIs, filtros, el ajuste auditado, el Excel, las altas, el mapa y el envío de avisos.
 - `ficha.e2e.cjs` revisa el editor de horarios, la importación de un Excel real con tus columnas, la ficha y la exportación.
+- `gafete.e2e.cjs` (`node pruebas/gafete.e2e.cjs ./capturas foto.jpg`) revisa la foto y los datos del gafete en el Hub, la impresión a tamaño credencial, el gafete en la app (reloj, reverso, sin internet) y la página de verificación del QR.
 - `v15.e2e.cjs` revisa solicitudes (app → Hub → app), encuestas, la selfie al checar (con una cámara simulada), la prenómina con su Excel y la salud del sistema.
 
 La lista de pruebas manuales en teléfonos reales está en **[PRUEBAS.md](PRUEBAS.md)**.
@@ -527,6 +529,14 @@ Por persona y periodo (por defecto, el último corte cerrado): días programados
 ### Selfie al checar y ubicación falsa
 - **Selfie**: se activa por sede (Hub → Sedes → «Pedir selfie al checar») y para home office en Configuración. La app abre la cámara frontal en el flujo de checar; la foto (480 px) viaja con la checada (también sin internet) y solo RH la ve en el detalle de la checada. Si no hay cámara o permiso, se puede seguir sin foto y la checada queda marcada para revisión. **Antes de activarla, avisa a tu equipo (aviso de privacidad).**
 - **Ubicación falsa**: en Android, la app pregunta al sistema si la ubicación viene de una app de GPS falso y la checada queda marcada. En todas las plataformas, el servidor marca las **ubicaciones imposibles** (más de 5 km a más de 200 km/h desde la checada anterior) y la precisión de 0 m.
+
+### Gafete virtual (app → botón «Gafete» en Inicio o Perfil → Mi gafete)
+- Credencial con foto, nombre, puesto, área, número de empleado, año de ingreso y tipo de sangre; al tocarla se voltea y muestra el **contacto de emergencia** (con botón para llamar).
+- **QR de verificación**: quien lo escanea (guardia, cliente) abre una página que dice «Colaborador activo» con su foto, nombre y puesto. Deja de valer si la persona se da de baja o si RH **repone** el gafete (por ejemplo, si perdió el teléfono). No muestra NSS, domicilio ni el contacto de emergencia.
+- **Contra capturas de pantalla**: reloj con segundos y un brillo que recorre la tarjeta; una foto no se mueve.
+- **Sin internet**: se guarda en el teléfono. Quien escanea el QR sí necesita internet.
+- **En el Hub**: la ficha del colaborador tiene la sección «Gafete y emergencias» (foto, tipo de sangre, contacto). La foto se recorta cuadrada y se le quitan los metadatos. En la tabla, el ícono de gafete abre la vista previa con **Imprimir** (frente y reverso a tamaño credencial, 54 × 85.6 mm) y **Reponer**.
+- El Excel de colaboradores importa y exporta «TIPO DE SANGRE», «CONTACTO DE EMERGENCIA» y «TELEFONO DE EMERGENCIA».
 
 ### Salud del sistema (Hub → Configuración, y aviso en Inicio)
 Revisa que el cron corra, que haya respaldos recientes, que nadie use la contraseña de la demo, que no queden colaboradores DEMO, que las notificaciones y la clave `secreto` estén configuradas.

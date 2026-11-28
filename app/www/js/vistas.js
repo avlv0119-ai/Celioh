@@ -9,6 +9,7 @@ import {
 import { TIPOS, evaluarEntrada, duracionProgramada, calcularJornadas, turnoDelDia, agruparSemana, etiquetaDias } from './jornada.js';
 import { momentoDelDia } from './clima.js';
 import { encuestaDestacada } from './encuestas.js';
+import { tarjetaGafete } from './gafete.js';
 
 export const iniciales = (nombre) => nombre.replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const primerNombre = (nombre) => nombre.replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
@@ -140,7 +141,10 @@ export function vistaInicio(E, logo) {
     <p class="estado-red">${conexion(E)}<span>Sincronizado ${esc(fmtRelativo(E.ultimaSync).toLowerCase())}</span></p>
 
     <section class="saludo">
-      <h1>Hola, ${esc(nombre)}</h1>
+      <div class="saludo__fila">
+        <h1>Hola, ${esc(nombre)}</h1>
+        <button type="button" class="saludo__gafete" data-ir="gafete" aria-label="Ver mi gafete">${icono('user-check', { tam: 20 })}<span>Gafete</span></button>
+      </div>
       <p>${subtitulo}</p>
     </section>
 
@@ -546,6 +550,12 @@ export function vistaPerfil(E) {
       <p>No. de empleado <strong class="num">${esc(emp.numero)}</strong></p>
     </header>
 
+    <button type="button" class="fila-enlace fila-enlace--tarjeta fila-enlace--gafete" data-ir="gafete">
+      <span class="fila-enlace__ico">${icono('user-check', { tam: 20 })}</span>
+      <span>Mi gafete<span class="fila-enlace__sub">Muéstralo en la entrada; funciona sin internet</span></span>
+      ${icono('chevron-right', { tam: 20 })}
+    </button>
+
     <section class="tarjeta">
       <h2>Mis datos</h2>
       <dl class="datos">
@@ -706,4 +716,19 @@ export function vistaInstalar(logo) {
 
 export function capitalizar(s) {
   return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+// ------------------------------------------------------------------ gafete virtual
+export function vistaGafete(E, logo) {
+  const g = E.gafete;
+  return `
+    <header class="cabecera cabecera--volver">
+      <button type="button" class="volver" data-ir="perfil" aria-label="Volver a Perfil">${icono('arrow-left', { tam: 22 })}</button>
+      <div><h1>Mi gafete</h1><p>Toca el gafete para voltearlo</p></div>
+    </header>
+    ${g ? `
+      <button type="button" class="gafete-boton" data-voltear-gafete aria-label="Voltear el gafete">${tarjetaGafete(g, { vivo: true, logo })}</button>
+      <p class="ayuda">${icono('sun', { tam: 16 })} Sube el brillo de tu pantalla para que escaneen el QR. El reloj y el brillo en movimiento demuestran que no es una foto.</p>
+      ${!E.enLinea ? `<p class="nota nota--suave">${icono('wifi-off', { tam: 18 })}<span>Sin conexión: es tu gafete guardado. Quien lo escanee necesita internet para verificarlo.</span></p>` : ''}`
+    : `<p class="vacio">${icono(E.enLinea ? 'loader' : 'wifi-off', { tam: 22, clase: E.enLinea ? 'spin' : '' })} ${E.enLinea ? 'Cargando tu gafete…' : 'Conéctate a internet una vez para guardar tu gafete en el teléfono.'}</p>`}`;
 }

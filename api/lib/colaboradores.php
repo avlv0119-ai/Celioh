@@ -8,13 +8,16 @@ declare(strict_types=1);
 const CAMPOS_FICHA = [
     'unidad', 'puesto', 'salario', 'salario_periodo', 'fecha_ingreso', 'nss', 'rfc', 'curp',
     'correo', 'celular', 'calle', 'numero_domicilio', 'colonia', 'cp',
+    'tipo_sangre', 'emergencia_nombre', 'emergencia_telefono',
 ];
+const TIPOS_SANGRE = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
 
 const ETIQUETAS_FICHA = [
     'unidad' => 'Unidad', 'puesto' => 'Puesto', 'salario' => 'Salario', 'salario_periodo' => 'Periodo del salario',
     'fecha_ingreso' => 'Fecha de ingreso', 'nss' => 'NSS', 'rfc' => 'RFC', 'curp' => 'CURP',
     'correo' => 'Correo electrónico', 'celular' => 'Celular', 'calle' => 'Calle', 'numero_domicilio' => 'Número',
-    'colonia' => 'Colonia', 'cp' => 'CP',
+    'colonia' => 'Colonia', 'cp' => 'CP', 'tipo_sangre' => 'Tipo de sangre', 'emergencia_nombre' => 'Contacto de emergencia',
+    'emergencia_telefono' => 'Teléfono de emergencia',
 ];
 
 function mayusculas_sin_espacios(string $v): string
@@ -45,7 +48,21 @@ function validar_ficha(array $d): array
         $crudo = $d[$k];
         $vacio = $crudo === null || trim((string) $crudo) === '';
         switch ($k) {
-            case 'unidad': case 'puesto': case 'colonia': $texto($k, 120); break;
+            case 'unidad': case 'puesto': case 'colonia': case 'emergencia_nombre': $texto($k, 120); break;
+            case 'tipo_sangre':
+                if ($vacio) { $v[$k] = null; break; }
+                $t = strtoupper(str_replace([' ', 'POSITIVO', 'NEGATIVO', 'POS', 'NEG'], ['', '+', '-', '+', '-'], mb_strtoupper(trim((string) $crudo))));
+                $t = str_replace('0', 'O', $t);
+                if (!in_array($t, TIPOS_SANGRE, true)) { $e[$k] = 'Tipo de sangre inválido (O+, O-, A+, A-, B+, B-, AB+ o AB-).'; break; }
+                $v[$k] = $t;
+                break;
+            case 'emergencia_telefono':
+                if ($vacio) { $v[$k] = null; break; }
+                $t = preg_replace('/\D/', '', (string) $crudo);
+                if (strlen($t) === 12 && str_starts_with($t, '52')) $t = substr($t, 2);
+                if (!preg_match('/^\d{10}$/', $t)) { $e[$k] = 'El teléfono de emergencia debe tener 10 dígitos.'; break; }
+                $v[$k] = $t;
+                break;
             case 'calle': $texto($k, 150); break;
             case 'numero_domicilio': $texto($k, 20); break;
             case 'salario':

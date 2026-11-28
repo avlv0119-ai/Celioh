@@ -15,13 +15,14 @@ import { debeInstalar, esNativo } from './plataforma.js';
 import { aplicarActualizacionPendiente, confirmarArranque, revisarActualizacion } from './actualizar.js';
 import { misSolicitudes, sincronizarSolicitudes, vistaSolicitudes, mostrarSolicitud, nuevaSolicitud } from './solicitudes.js';
 import { misEncuestas, sincronizarEncuestas, abrirEncuesta } from './encuestas.js';
+import { relojGafete } from './gafete.js';
 import { iniciarNativo } from './nativo.js';
 import { checar, estaOcupado } from './checar.js';
 import { bandeja, marcar, sincronizarAvisos } from './avisos.js';
 import { animacionHtml } from './animaciones.js';
 import { misRecibos, sincronizarRecibos, marcarVisto, confirmarRecibido, enlace, enlaceVigente } from './recibos.js';
 import {
-  marco, vistaInicio, vistaJornada, vistaHistorial, vistaPerfil, vistaLogin, vistaInstalar, vistaAvisos, vistaRecibos, hojaRecibo,
+  marco, vistaInicio, vistaJornada, vistaHistorial, vistaPerfil, vistaLogin, vistaInstalar, vistaAvisos, vistaRecibos, hojaRecibo, vistaGafete,
   estadoRegistro, rangoPeriodo, capitalizar,
 } from './vistas.js';
 
@@ -192,6 +193,7 @@ async function entrar() {
   E.recibos = (await misRecibos()).lista;
   E.solicitudesDatos = await misSolicitudes();
   E.encuestas = await misEncuestas();
+  E.gafete = await kvGet('gafete');
   await recargarLocales();
   render();
   animarVista();
@@ -208,6 +210,7 @@ async function entrar() {
   actualizarRecibos();
   actualizarSolicitudes();
   actualizarEncuestas();
+  actualizarGafete();
   cargarHistorial(35);
   actualizarClima();
   setInterval(tic, 1000);
@@ -345,13 +348,16 @@ async function actualizarClima() {
 }
 
 // ------------------------------------------------------------------ render
+let detenerReloj = null;
 function render() {
   if (!E.perfil) return;
   calcular();
-  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E), avisos: () => vistaAvisos(E), recibos: () => vistaRecibos(E), solicitudes: () => vistaSolicitudes(E) };
+  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E), avisos: () => vistaAvisos(E), recibos: () => vistaRecibos(E), solicitudes: () => vistaSolicitudes(E), gafete: () => vistaGafete(E, LOGO) };
   const scroll = window.scrollY;
+  if (detenerReloj) { detenerReloj(); detenerReloj = null; }
   raiz.innerHTML = marco(E, vistas[E.vista]());
   window.scrollTo(0, scroll);
+  if (E.vista === 'gafete') detenerReloj = relojGafete(raiz, E.tz);
 }
 
 function renderBanners() {
@@ -393,6 +399,18 @@ function ir(vista) {
   if (vista === 'avisos') sincronizarAvisos().catch(() => {});
   if (vista === 'recibos') actualizarRecibos();
   if (vista === 'solicitudes') actualizarSolicitudes();
+  if (vista === 'gafete') actualizarGafete();
+}
+
+// ------------------------------------------------------------------ gafete
+async function actualizarGafete() {
+  try {
+    const { gafete } = await api('empleado/gafete.php');
+    const cambio = JSON.stringify(gafete) !== JSON.stringify(E.gafete);
+    E.gafete = gafete;
+    await kvSet('gafete', gafete);
+    if (cambio && E.vista === 'gafete' && !hayHoja()) render();
+  } catch { /* sin red: se usa el guardado */ }
 }
 
 // ------------------------------------------------------------------ solicitudes y encuestas
@@ -492,6 +510,7 @@ function alClic(e) {
   if (b.dataset.solicitud) return mostrarSolicitud(Number(b.dataset.solicitud), ctxModulos);
   if ('nuevaSolicitud' in b.dataset) return nuevaSolicitud(ctxModulos);
   if (b.dataset.encuesta) return abrirEncuesta(Number(b.dataset.encuesta), ctxModulos);
+  if ('voltearGafete' in b.dataset) { b.querySelector('[data-gafete]').classList.toggle('gafete--volteado'); return; }
   switch (b.dataset.accion) {
     case 'sincronizar': return sincronizarManual();
     case 'renovar-sesion': return renovarSesion();

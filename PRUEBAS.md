@@ -172,6 +172,14 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 ### Android: actualización en vivo
 - [ ] Con el APK 1.5 instalado, sube una versión nueva al servidor (por ejemplo cambia `VERSION` en `config.js`). Abre la app con internet, ciérrala y vuelve a abrirla. **Esperado:** Perfil muestra la versión nueva sin reinstalar.
 
+### Gafete virtual
+- [ ] Hub → Colaboradores → Editar → **Gafete y emergencias**: sube una foto, elige tipo de sangre y escribe un contacto de emergencia. Guarda.
+- [ ] En la app de esa persona toca **Gafete** (Inicio). **Esperado:** su foto, nombre, puesto, número, año de ingreso, tipo de sangre, el QR y el reloj con segundos avanzando. Tócalo: se voltea y muestra el contacto de emergencia.
+- [ ] Escanea el QR con la cámara de otro teléfono. **Esperado:** «Colaborador activo» con su foto y puesto.
+- [ ] En el Hub → Colaboradores → ícono de gafete → **Reponer**. Escanea el QR viejo. **Esperado:** «Este gafete fue reemplazado».
+- [ ] Activa el modo avión y abre el gafete. **Esperado:** se ve igual (guardado en el teléfono).
+- [ ] **Imprimir**: sale el frente y el reverso a tamaño credencial (54 × 85.6 mm al imprimir al 100 %).
+
 ### Salud del sistema
 - [ ] Hub → Configuración → **Salud del sistema y respaldos**. **Esperado:** dice si el cron corre, si hay respaldos, si la cuenta demo sigue con su contraseña y si hay colaboradores DEMO. **Respaldar ahora** crea uno y se puede descargar.
 
@@ -219,6 +227,8 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 | `pruebas/encuestas.test.mjs` (API): anónima sin nombres y oculta con menos de 3, condicionales, una sola respuesta, NOM-035 Guía I (criterio de valoración), cerrar | ✅ |
 | `pruebas/antifraude.test.mjs` (API): selfie por sede y enlace firmado, sin selfie, selfie dañada, ubicación falsa, viaje imposible, selfie en home office | ✅ |
 | `pruebas/sistema.test.mjs` (API): salud del sistema, latido del cron, respaldo, descarga y restauración en una base vacía | ✅ |
+| `pruebas/gafete.test.mjs` (API): ficha con tipo de sangre y emergencia, foto recortada, QR firmado (activo, alterado, de otra persona, reemplazado, baja), sin datos sensibles en la verificación | ✅ |
+| `pruebas/gafete.e2e.cjs`: foto y datos en el Hub, vista e impresión a tamaño credencial, gafete en la app con reloj en vivo, reverso, sin internet y verificación del QR | ✅ |
 | `pruebas/v15.e2e.cjs`: pedir vacaciones y checada olvidada en la app → aprobar en el Hub → aviso y saldo en la app; encuesta de clima de punta a punta; checar con selfie y verla en el Hub; prenómina con Excel; salud del sistema | ✅ |
 | `pruebas/flujos.e2e.cjs`: plantillas, editor con vista previa animada, flujo recurrente con próximo envío, aviso con confeti, el nuevo ingreso recibe su bienvenida animada, viewport y gestos sin zoom | ✅ |
 | `pruebas/recibos.e2e.cjs`: aviso con imagen para una unidad (solo le llega a esa unidad), subir XML+PDF con revisión (sin colaborador, PDF sobrante, sin PDF), aviso automático, recibo en la app (detalle, PDF, acuse, sin internet) y acuse en el Hub | ✅ |

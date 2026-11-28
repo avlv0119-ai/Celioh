@@ -14,7 +14,7 @@ const IMAGEN_LADO_MAX = 2000;
 const PDF_MAX_BYTES = 10 * 1024 * 1024;
 const XML_MAX_BYTES = 2 * 1024 * 1024;
 const ENLACE_MINUTOS = 15;
-const RUTA_ARCHIVO = '#^\d+/(avisos|recibos|solicitudes|checadas)/\d{4}/[a-f0-9]{32}\.(jpg|png|webp|gif|xml|pdf)$#';
+const RUTA_ARCHIVO = '#^\d+/(avisos|recibos|solicitudes|checadas|gafetes)/\d{4}/[a-f0-9]{32}\.(jpg|png|webp|gif|xml|pdf)$#';
 
 /** Carpeta base del almacén (se crea con su .htaccess la primera vez). */
 function almacen(): string

@@ -1,0 +1,81 @@
+/* ==========================================================================
+   Celioh. — Gafete virtual (app y Hub). Proporción de credencial CR80 vertical
+   (54 × 85.6 mm). Colores solo desde tokens.css.
+   ========================================================================== */
+.gafete { display: grid; width: min(340px, 100%); margin: 0 auto; perspective: 1400px; }
+.gafete__cara {
+  grid-area: 1 / 1; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center;
+  aspect-ratio: 54 / 85.6; border-radius: 22px; background: var(--white); color: var(--ink);
+  box-shadow: 0 18px 40px rgba(31, 42, 53, 0.16), 0 2px 6px rgba(31, 42, 53, 0.08);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.gafete__reverso { transform: rotateY(180deg); }
+.gafete--volteado .gafete__frente { transform: rotateY(-180deg); }
+.gafete--volteado .gafete__reverso { transform: rotateY(0); }
+
+.gafete__banda {
+  width: 100%; height: 25%; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+  padding-top: 14px; background: var(--sky-amanecer); background-size: 200% 200%;
+}
+.gafete__banda--rev { height: 15%; }
+.gafete__ranura { width: 54px; height: 9px; border-radius: 6px; background: var(--cloud); box-shadow: inset 0 1px 3px rgba(31, 42, 53, 0.25); }
+.gafete__empresa { font: 700 0.86rem/1.2 var(--font-ui); color: var(--ink); text-align: center; padding: 0 16px; letter-spacing: 0.01em; }
+
+.gafete__foto {
+  width: 38%; height: auto; aspect-ratio: 1; margin-top: -15%; border-radius: 22px; object-fit: cover; flex: none; position: relative; z-index: 1;
+  border: 4px solid var(--white); box-shadow: 0 6px 18px rgba(31, 42, 53, 0.18); background: var(--celestial-100);
+}
+.gafete__foto--ini { display: grid; place-items: center; font: 800 2.4rem/1 var(--font-display); color: var(--midnight); }
+
+.gafete__quien { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 16px 0; }
+.gafete__nombre { font: 700 1.25rem/1.15 var(--font-display); letter-spacing: -0.02em; }
+.gafete__puesto { font-weight: 700; color: var(--midnight); font-size: 0.92rem; }
+.gafete__area { color: var(--ink-3); font-size: 0.78rem; }
+
+.gafete__chips { display: flex; gap: 6px; margin-top: 10px; }
+.gafete__chips span { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 4px 8px; border-radius: 10px; background: var(--cloud-2); }
+.gafete__chips small { font-size: 0.62rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.gafete__chips b { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.gafete__chips .gafete__sangre { background: var(--err-bg); }
+.gafete__chips .gafete__sangre b { color: var(--err-fg); }
+
+.gafete__qr { width: 34%; margin-top: auto; padding: 6px; background: var(--white); border-radius: 10px; color: var(--ink); }
+.gafete__qr svg { display: block; width: 100%; height: auto; }
+.gafete__qr svg rect[fill="black"], .gafete__qr svg path { fill: var(--ink); }
+
+.gafete__pie {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px;
+  padding: 8px 14px; background: var(--cloud); font-size: 0.7rem; color: var(--ink-2); border-top: 1px solid var(--border);
+}
+.gafete__vigente { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; color: var(--ok-fg); text-transform: uppercase; letter-spacing: 0.05em; }
+.gafete__punto { width: 8px; height: 8px; border-radius: 50%; background: #3DAA6B; box-shadow: 0 0 0 0 rgba(61, 170, 107, 0.6); animation: gafete-latido 1.6s ease-out infinite; }
+.gafete__reloj { flex: 1; text-align: center; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.gafete__marca { display: inline-flex; align-items: center; color: var(--celestial); font-weight: 800; }
+.gafete__marca svg { width: 52px; height: auto; color: var(--celestial); }
+
+/* Brillo que recorre la tarjeta y banda que cambia: una captura de pantalla no se mueve */
+.gafete--vivo .gafete__banda { animation: gafete-cielo 8s ease-in-out infinite alternate; }
+.gafete__brillo {
+  position: absolute; inset: -40% -60%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.55) 50%, transparent 58%);
+  animation: gafete-brillo 3.6s ease-in-out infinite;
+}
+
+.gafete__rev { flex: 1; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 18px 18px; text-align: center; }
+.gafete__rev h3 { margin: 0; font-size: 0.95rem; color: var(--err-fg); text-transform: uppercase; letter-spacing: 0.05em; }
+.gafete__contacto { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; }
+.gafete__contacto a { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 1.1rem; color: var(--midnight); text-decoration: none; }
+.gafete__sangre-grande { display: flex; flex-direction: column; align-items: center; margin: 0; }
+.gafete__sangre-grande small { font-size: 0.7rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.gafete__sangre-grande b { font: 800 2rem/1 var(--font-display); color: var(--err-fg); }
+.gafete__qr--rev { width: 46%; margin-top: auto; }
+.gafete__nota { margin: 0; font-size: 0.72rem; color: var(--ink-3); }
+
+@keyframes gafete-brillo { 0% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
+@keyframes gafete-cielo { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+@keyframes gafete-latido { 0% { box-shadow: 0 0 0 0 rgba(61, 170, 107, 0.6); } 80%, 100% { box-shadow: 0 0 0 8px rgba(61, 170, 107, 0); } }
+
+/* Impresión: frente y reverso lado a lado, a tamaño credencial (340 px × 0.6 = 54 mm) */
+.gafete--impresion { display: flex; gap: 6mm; width: auto; perspective: none; }
+.gafete--impresion .gafete__cara { width: 340px; zoom: 0.6; transform: none !important; box-shadow: none; outline: 1px solid #d0d0d0; }

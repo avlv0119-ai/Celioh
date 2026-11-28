@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.5.0';
+const VERSION = 'celioh-1.6.0';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -16,6 +16,7 @@ const ARCHIVOS = [
   'config.js',
   'css/tokens.css',
   'css/app.css',
+  'css/gafete.css',
   'fonts/manrope.woff2',
   'fonts/bricolage-grotesque.woff2',
   'fonts/dm-mono-400.woff2',
@@ -26,6 +27,7 @@ const ARCHIVOS = [
   'img/icons/icon-512.png',
   'img/icons/apple-touch-icon.png',
   'vendor/capacitor.js',
+  'vendor/qrcode.js',
   'js/app.js',
   'js/actualizar.js',
   'js/animaciones.js',
@@ -36,6 +38,7 @@ const ARCHIVOS = [
   'js/clima.js',
   'js/db.js',
   'js/encuestas.js',
+  'js/gafete.js',
   'js/geo.js',
   'js/iconos.js',
   'js/jornada.js',

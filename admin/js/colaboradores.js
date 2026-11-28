@@ -6,12 +6,14 @@ import {
 } from './comun.js';
 import { catalogos, recargarCatalogos, ir } from './hub.js';
 import { resumenHorario } from './horarios.js';
+import { seccionGafete, montarSeccionGafete, verGafete } from './gafete.js';
 
 // Columnas del Excel en el orden de tu archivo de personal
 const COLUMNAS = [
   ['UNIDAD', 'unidad'], ['N° EMPLEADO', 'numero'], ['NOMBRE', 'nombre'], ['PUESTO', 'puesto'], ['SALARIO', 'salario'],
   ['FECHA DE INGRESO', 'fecha_ingreso'], ['NSS', 'nss'], ['RFC', 'rfc'], ['CURP', 'curp'], ['CORREO ELECTRONICO', 'correo'],
   ['CELULAR', 'celular'], ['CALLE', 'calle'], ['NUMERO', 'numero_domicilio'], ['COLONIA', 'colonia'], ['CP', 'cp'],
+  ['TIPO DE SANGRE', 'tipo_sangre'], ['CONTACTO DE EMERGENCIA', 'emergencia_nombre'], ['TELEFONO DE EMERGENCIA', 'emergencia_telefono'],
 ];
 const EXTRA_EXPORT = [['DEPARTAMENTO', 'departamento'], ['PERIODO SALARIO', 'salario_periodo']];
 
@@ -30,6 +32,9 @@ const ENCABEZADOS = {
   CALLE: 'calle', DOMICILIO: 'calle', NUMERO: 'numero_domicilio', NUM: 'numero_domicilio', NO: 'numero_domicilio',
   'NUMERO EXTERIOR': 'numero_domicilio', 'NO EXT': 'numero_domicilio', 'NUM EXT': 'numero_domicilio',
   COLONIA: 'colonia', CP: 'cp', 'C P': 'cp', 'CODIGO POSTAL': 'cp',
+  'TIPO DE SANGRE': 'tipo_sangre', SANGRE: 'tipo_sangre', 'GRUPO SANGUINEO': 'tipo_sangre', 'TIPO SANGUINEO': 'tipo_sangre',
+  'CONTACTO DE EMERGENCIA': 'emergencia_nombre', 'EN CASO DE EMERGENCIA': 'emergencia_nombre', EMERGENCIA: 'emergencia_nombre',
+  'TELEFONO DE EMERGENCIA': 'emergencia_telefono', 'TEL EMERGENCIA': 'emergencia_telefono', 'TELEFONO EMERGENCIA': 'emergencia_telefono',
 };
 const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
   .replace(/[°º#.\-_/]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -126,6 +131,7 @@ export async function montar(cont, params) {
             </div></td>
             <td class="acciones-fila">
               <button type="button" class="btn-icono" data-editar="${e.id}" aria-label="Editar a ${esc(e.nombre)}">${icono('pencil', { tam: 18 })}</button>
+              <button type="button" class="btn-icono" data-gafete="${e.id}" aria-label="Gafete de ${esc(e.nombre)}" title="Gafete">${icono('user-check', { tam: 18 })}</button>
               <button type="button" class="btn-icono" data-mas="${e.id}" aria-label="Más acciones para ${esc(e.nombre)}">${icono('ellipsis', { tam: 18 })}</button>
             </td>
           </tr>`).join('')}</tbody></table></div>
@@ -199,6 +205,8 @@ export async function montar(cont, params) {
           </div>
         </fieldset>
 
+        ${seccionGafete(emp)}
+
         <fieldset class="ficha__seccion">
           <legend>${icono('key-round', { tam: 18 })} Acceso a la app</legend>
           <div class="ficha__rejilla ficha__rejilla--2">
@@ -223,11 +231,12 @@ export async function montar(cont, params) {
     marcarSede();
     el.querySelector('[data-ir-sedes]').addEventListener('click', () => { cerrar(); ir('sedes', { nueva: 1 }); });
     el.querySelector('[data-ir-horarios]').addEventListener('click', () => { cerrar(); ir('horarios', { nuevo: 1 }); });
+    montarSeccionGafete(el, emp);
     form.numero.focus();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const ficha = {};
-      for (const k of ['unidad', 'puesto', 'departamento', 'fecha_ingreso', 'salario', 'salario_periodo', 'nss', 'rfc', 'curp', 'correo', 'celular', 'calle', 'numero_domicilio', 'colonia', 'cp']) {
+      for (const k of ['unidad', 'puesto', 'departamento', 'fecha_ingreso', 'salario', 'salario_periodo', 'nss', 'rfc', 'curp', 'correo', 'celular', 'calle', 'numero_domicilio', 'colonia', 'cp', 'tipo_sangre', 'emergencia_nombre', 'emergencia_telefono']) {
         ficha[k] = form[k].value.trim();
       }
       if (!ficha.salario) ficha.salario_periodo = '';
@@ -640,6 +649,7 @@ export async function montar(cont, params) {
     if ('exportar' in b.dataset) exportar(b);
     if (b.dataset.editar) formulario(lista.find((x) => x.id === Number(b.dataset.editar)));
     if (b.dataset.mas) menuMas(lista.find((x) => x.id === Number(b.dataset.mas)));
+    if (b.dataset.gafete) verGafete(lista.find((x) => x.id === Number(b.dataset.gafete)));
     if ('reintentar' in b.dataset) cargar();
     if ('verSinSede' in b.dataset) { f.sede = 'sin'; cont.querySelector('[name=sede]').value = 'sin'; actualizarUrl(); pintar(); }
     if ('asignarSede' in b.dataset) asignarSede();
