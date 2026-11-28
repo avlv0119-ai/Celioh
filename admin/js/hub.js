@@ -10,6 +10,7 @@ const RUTAS = {
   colaboradores: { titulo: 'Colaboradores', icono: 'users', modulo: './colaboradores.js' },
   horarios: { titulo: 'Horarios', icono: 'calendar-clock', modulo: './horarios.js' },
   sedes: { titulo: 'Sedes', icono: 'map-pin', modulo: './sedes.js' },
+  nomina: { titulo: 'Recibos de nómina', icono: 'receipt', modulo: './nomina.js' },
   configuracion: { titulo: 'Configuración', icono: 'settings', modulo: './configuracion.js' },
   auditoria: { titulo: 'Auditoría', icono: 'scroll-text', modulo: './auditoria.js' },
 };

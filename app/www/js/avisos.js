@@ -68,7 +68,24 @@ async function ejecutar() {
   const b = { lista: r.avisos, ms: Date.now() };
   await kvSet('avisos', b);
   avisar(b.lista);
+  precargarImagenes(b.lista).catch(() => {});
   return b;
+}
+
+/** Guarda las imágenes de los avisos en el teléfono para verlas sin internet. */
+export const CACHE_IMAGENES = 'imagenes-celioh';
+async function precargarImagenes(lista) {
+  if (!('caches' in self)) return;
+  const urls = [...new Set(lista.flatMap((a) => (a.imagenes || []).map((i) => i.url)))];
+  if (!urls.length) return;
+  const c = await caches.open(CACHE_IMAGENES);
+  for (const u of urls) {
+    if (await c.match(u, { ignoreVary: true })) continue;
+    try {
+      const r = await fetch(u, { mode: 'cors', credentials: 'omit' });
+      if (r.ok) await c.put(u, r);
+    } catch { /* sin red: se intenta en la siguiente sincronización */ }
+  }
 }
 
 function avisar(lista) {

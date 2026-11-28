@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.2.4';
+const VERSION = 'celioh-1.3.0';
 importScripts('config.js');
 
 const ARCHIVOS = [
@@ -39,6 +39,7 @@ const ARCHIVOS = [
   'js/nativo.js',
   'js/plataforma.js',
   'js/push.js',
+  'js/recibos.js',
   'js/reloj.js',
   'js/sync.js',
   'js/ui.js',
@@ -72,6 +73,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;       // API, clima, etc.: directo a la red
   const base = new URL('./', self.registration.scope).pathname;
+  // Imágenes de avisos: nunca cambian (nombre aleatorio), se guardan para verlas sin internet
+  if (url.pathname === base + 'api/imagen.php') {
+    e.respondWith(caches.open('imagenes-celioh').then(async (c) => (await c.match(req, { ignoreVary: true }))
+      || fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; })));
+    return;
+  }
   if (url.pathname.startsWith(base + 'api/')) return;    // la API siempre va directo a la red
   if (url.pathname.startsWith(base + 'runners/')) return;
   // El Hub (y lo que pide: js/jornada.js, css/tokens.css, config.js…) nunca sale de la
@@ -111,6 +118,7 @@ self.addEventListener('push', (e) => {
     icon: 'img/icons/icon-192.png',
     badge: 'img/icons/icon-192.png',
     tag: d.etiqueta || 'celioh',
+    ...(d.imagen ? { image: d.imagen } : {}),
     data: { url: d.url || './' },
     lang: 'es-MX',
   }));
@@ -122,10 +130,11 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil((async () => {
     const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const aviso = new URL(destino).searchParams.get('aviso');
+    const recibos = new URL(destino).searchParams.has('recibos');
     for (const v of ventanas) {
       if (v.url.startsWith(self.registration.scope)) {
         await v.focus();
-        v.postMessage(aviso ? { tipo: 'abrir-aviso', id: Number(aviso) } : { tipo: 'sincronizar' });
+        v.postMessage(aviso ? { tipo: 'abrir-aviso', id: Number(aviso) } : recibos ? { tipo: 'abrir-recibos' } : { tipo: 'sincronizar' });
         return;
       }
     }

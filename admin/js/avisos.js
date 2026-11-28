@@ -1,12 +1,14 @@
 // Hub › Avisos: comunicados al equipo con acuse de lectura y notificación al teléfono.
 
-import { api, esc, icono, iniciales, fmtFechaHora, fmtRelativo, fmtNum, dialogo, confirmar, aviso, mostrarErrorForm, cargando, vacio, errorEstado } from './comun.js';
+import { api, esc, icono, iniciales, fmtFechaHora, fmtRelativo, fmtNum, dialogo, confirmar, aviso, mostrarErrorForm, cargando, vacio, errorEstado, prepararImagen } from './comun.js';
 import { catalogos, recargarCatalogos } from './hub.js';
 
+const IMAGENES_MAX = 4;
 const AUDIENCIAS = {
   todos: { titulo: 'Todo el equipo', icono: 'users' },
   sede: { titulo: 'Una sede', icono: 'map-pin' },
-  departamento: { titulo: 'Un departamento', icono: 'edificio' },
+  unidad: { titulo: 'Una unidad', icono: 'edificio' },
+  departamento: { titulo: 'Un departamento', icono: 'list' },
   personas: { titulo: 'Personas específicas', icono: 'user' },
 };
 
@@ -62,6 +64,7 @@ export async function montar(cont) {
             </div>
           </div>
           <p class="aviso-card__msg">${esc(a.mensaje)}</p>
+          ${a.imagenes && a.imagenes.length ? `<div class="aviso-card__imgs">${a.imagenes.map((i) => `<img src="${esc(i.url)}" alt="" loading="lazy">`).join('')}</div>` : ''}
           <p class="texto-sec">Para: <strong>${esc(para)}</strong> · ${esc(a.autor || 'Sistema')} · ${esc(fmtRelativo(a.creado_ms).toLowerCase())}</p>
         </div>
         <div class="aviso-card__lectura">
@@ -88,6 +91,8 @@ export async function montar(cont) {
   function redactar() {
     const activos = catalogos.empleados.filter((e) => e.activo);
     const departamentos = [...new Set(activos.map((e) => e.departamento).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    const unidades = [...new Set(activos.map((e) => e.unidad).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+    const imagenes = []; // { archivo, url, subiendo }
     const { el, cerrar } = dialogo(`
       <form class="form avisos-form" novalidate>
         <div class="avisos-form__campos">
@@ -95,8 +100,13 @@ export async function montar(cont) {
             <input class="campo__input" name="titulo" maxlength="120" required placeholder="Ej.: Simulacro de evacuación el viernes"></label>
           <label class="campo"><span class="campo__etiqueta">Mensaje <span class="opcional" data-cuenta="mensaje">0/2000</span></span>
             <textarea class="campo__input" name="mensaje" rows="6" maxlength="2000" required placeholder="Escribe el aviso tal como lo leerá tu equipo."></textarea></label>
+          <div class="campo"><span class="campo__etiqueta">Imágenes <span class="opcional">(hasta ${IMAGENES_MAX}: carteles, fotos, menús…)</span></span>
+            <div class="imagenes-aviso" data-imagenes></div>
+            <label class="btn btn--terciario btn--chico subir-imagen">${icono('square-plus', { tam: 18 })}<span>Agregar imágenes</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple data-subir-imagen class="sr-only"></label>
+          </div>
           <fieldset class="campo"><legend class="campo__etiqueta">¿Para quién?</legend>
-            <div class="opciones opciones--4">
+            <div class="opciones opciones--4 opciones--5">
               ${Object.entries(AUDIENCIAS).map(([k, a], i) => `
                 <label class="opcion"><input type="radio" name="audiencia" value="${k}" ${i === 0 ? 'checked' : ''}>
                   <span>${icono(a.icono, { tam: 20 })}<strong>${a.titulo}</strong></span></label>`).join('')}
@@ -104,6 +114,8 @@ export async function montar(cont) {
           </fieldset>
           <div data-aud="sede" hidden><label class="campo"><span class="campo__etiqueta">Sede</span>
             <select class="campo__input" name="sede_id">${catalogos.sedes.map((s) => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('')}</select></label></div>
+          <div data-aud="unidad" hidden><label class="campo"><span class="campo__etiqueta">Unidad</span>
+            <select class="campo__input" name="unidad">${unidades.map((u) => `<option>${esc(u)}</option>`).join('') || '<option value="">Ningún colaborador tiene unidad</option>'}</select></label></div>
           <div data-aud="departamento" hidden><label class="campo"><span class="campo__etiqueta">Departamento</span>
             <select class="campo__input" name="departamento">${departamentos.map((d) => `<option>${esc(d)}</option>`).join('') || '<option value="">Ningún colaborador tiene departamento</option>'}</select></label></div>
           <div data-aud="personas" hidden>
@@ -144,6 +156,7 @@ export async function montar(cont) {
               <span class="badge badge--err" data-vista="importante" hidden>${icono('triangulo')}Importante</span>
               <strong data-vista="titulo2">Título del aviso</strong>
               <p data-vista="mensaje">Aquí aparecerá el mensaje completo.</p>
+              <img class="telefono__img" data-vista="imagen" alt="" hidden>
               <span class="telefono__btn" data-vista="enterado" hidden>${icono('check-check', { tam: 16 })} Enterado</span>
             </div>
           </div>
@@ -160,6 +173,7 @@ export async function montar(cont) {
       if (aud === 'todos') return activos.length;
       if (aud === 'sede') return activos.filter((e) => String(e.sede_id) === form.sede_id.value).length;
       if (aud === 'departamento') return activos.filter((e) => e.departamento && e.departamento === form.departamento.value).length;
+      if (aud === 'unidad') return activos.filter((e) => e.unidad && e.unidad === form.unidad.value).length;
       return form.querySelectorAll('[name=empleados]:checked').length;
     };
     const actualizar = () => {
@@ -177,11 +191,53 @@ export async function montar(cont) {
       el.querySelector('[data-vista="mensaje"]').textContent = msg;
       el.querySelector('[data-vista="importante"]').hidden = !imp;
       el.querySelector('[data-vista="enterado"]').hidden = !form.requiere_confirmacion.checked;
+      const primera = imagenes.find((i) => i.url);
+      const vistaImg = el.querySelector('[data-vista="imagen"]');
+      vistaImg.hidden = !primera;
+      if (primera && vistaImg.src !== primera.url) vistaImg.src = primera.url;
       el.querySelector('[data-cuenta="titulo"]').textContent = `${form.titulo.value.length}/120`;
       el.querySelector('[data-cuenta="mensaje"]').textContent = `${form.mensaje.value.length}/2000`;
     };
     form.addEventListener('input', actualizar);
     form.addEventListener('change', actualizar);
+
+    // Imágenes: se achican en el navegador y se suben al elegirlas
+    const caja = el.querySelector('[data-imagenes]');
+    const botonSubir = el.querySelector('.subir-imagen');
+    const pintarImagenes = () => {
+      caja.innerHTML = imagenes.map((i, n) => `
+        <figure class="imagen-aviso ${i.subiendo ? 'imagen-aviso--subiendo' : ''}">
+          ${i.url ? `<img src="${esc(i.url)}" alt="Imagen ${n + 1}">` : `<span class="imagen-aviso__carga">${icono('loader', { tam: 22, clase: 'spin' })}</span>`}
+          ${i.subiendo ? '' : `<button type="button" class="btn-icono imagen-aviso__quitar" data-quitar-imagen="${n}" aria-label="Quitar imagen ${n + 1}">${icono('x', { tam: 16 })}</button>`}
+        </figure>`).join('');
+      botonSubir.hidden = imagenes.length >= IMAGENES_MAX;
+      actualizar();
+    };
+    el.querySelector('[data-subir-imagen]').addEventListener('change', async (e) => {
+      const archivos = [...e.target.files].slice(0, IMAGENES_MAX - imagenes.length);
+      e.target.value = '';
+      await Promise.all(archivos.map(async (archivo) => {
+        const item = { subiendo: true };
+        imagenes.push(item);
+        pintarImagenes();
+        try {
+          const fd = new FormData();
+          fd.append('imagen', await prepararImagen(archivo));
+          const r = await api('admin/archivos.php', { metodo: 'POST', cuerpo: fd, timeout: 120000 });
+          Object.assign(item, { subiendo: false, archivo: r.archivo, url: r.url });
+        } catch (ex) {
+          imagenes.splice(imagenes.indexOf(item), 1);
+          aviso(`${archivo.name}: ${ex.message}`, 'error', 6000);
+        }
+        pintarImagenes();
+      }));
+    });
+    caja.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-quitar-imagen]');
+      if (!b) return;
+      imagenes.splice(Number(b.dataset.quitarImagen), 1);
+      pintarImagenes();
+    });
     el.querySelector('[data-filtrar]').addEventListener('input', (e) => {
       const q = e.target.value.trim().toLowerCase();
       el.querySelectorAll('.lista-personas li').forEach((li) => { li.hidden = q && !li.dataset.texto.includes(q); });
@@ -198,6 +254,8 @@ export async function montar(cont) {
         audiencia: form.audiencia.value,
         sede_id: Number(form.sede_id.value) || null,
         departamento: form.departamento.value,
+        unidad: form.unidad.value,
+        imagenes: imagenes.filter((i) => i.archivo).map((i) => i.archivo),
         empleados: [...form.querySelectorAll('[name=empleados]:checked')].map((x) => Number(x.value)),
         importancia: form.importancia.value,
         requiere_confirmacion: form.requiere_confirmacion.checked,
@@ -206,6 +264,10 @@ export async function montar(cont) {
       };
       if (!cuerpo.titulo || !cuerpo.mensaje) {
         form.querySelector('.form__error').textContent = 'Escribe el título y el mensaje.';
+        return;
+      }
+      if (imagenes.some((i) => i.subiendo)) {
+        form.querySelector('.form__error').textContent = 'Espera a que terminen de subir las imágenes.';
         return;
       }
       boton.disabled = true;
@@ -248,6 +310,7 @@ export async function montar(cont) {
         <div class="aviso-detalle">
           <h3>${esc(a.titulo)}</h3>
           <p class="aviso-detalle__msg">${esc(a.mensaje)}</p>
+          ${a.imagenes && a.imagenes.length ? `<div class="aviso-card__imgs aviso-card__imgs--grandes">${a.imagenes.map((i) => `<a href="${esc(i.url)}" target="_blank" rel="noopener"><img src="${esc(i.url)}" alt=""></a>`).join('')}</div>` : ''}
           <p class="texto-sec">Enviado ${esc(fmtFechaHora(a.creado_ms))} por ${esc(a.autor || 'el sistema')} · Para: ${esc(a.audiencia === 'todos' ? 'Todo el equipo' : a.audiencia_detalle || '')}</p>
           <div class="mosaico-mini">
             <div><strong>${fmtNum(a.destinatarios)}</strong><span>Destinatarios</span></div>

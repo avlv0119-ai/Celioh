@@ -115,6 +115,27 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] **Retirar.** **Esperado:** desaparece de los teléfonos al sincronizar.
 - [ ] Corrige una checada de Carla en Asistencia. **Esperado:** le llega el aviso «RH ajustó una de tus checadas» con el motivo.
 
+### Avisos con imágenes y por unidad
+- [ ] **Hub → Avisos → Nuevo aviso:** agrega 2 fotos del celular y elige «Una unidad». **Esperado:**
+  - Las fotos aparecen como miniaturas y en la vista previa.
+  - El contador dice cuántos de esa unidad lo recibirán.
+- [ ] Envíalo. **Esperado:** solo lo ven los de esa unidad; en su app la bandeja muestra las miniaturas y, al abrirlo, las imágenes en grande.
+- [ ] Abre ese aviso una vez con internet y luego en modo avión. **Esperado:** las imágenes se siguen viendo.
+- [ ] Intenta subir un archivo que no sea imagen (PDF, SVG). **Esperado:** no lo acepta.
+
+### Recibos de nómina
+- [ ] Pide a tu contador los **XML y PDF timbrados** de una quincena. En **Hub → Recibos de nómina → Subir recibos**, elígelos todos. **Esperado:** la revisión asigna cada uno a su colaborador y explica los que no se encontraron (agrega su RFC en su ficha y vuelve a subirlos).
+- [ ] Sube. **Esperado:** a cada colaborador le llega «Ya está tu recibo de nómina».
+- [ ] En la app: **Perfil → Recibos de nómina → el recibo.** **Esperado:**
+  - Neto, percepciones y deducciones correctas.
+  - **Ver PDF** abre el PDF y **Descargar XML** baja el XML.
+  - **Confirmo que recibí mi recibo** → en el Hub aparece «Recibido» con la fecha.
+- [ ] Otro colaborador **no** ve ese recibo.
+- [ ] Copia el enlace de un PDF y ábrelo 20 minutos después. **Esperado:** «El enlace venció».
+- [ ] Sube los mismos archivos otra vez. **Esperado:** «Ya estaban»; no se duplican.
+- [ ] **Quitar** un recibo con motivo. **Esperado:** deja de verse en la app y queda en Auditoría.
+- [ ] **En Hostinger:** abre `https://celioh.tu-dominio.com/api/archivos/`. **Esperado:** «Forbidden» (la carpeta no se puede ver desde la web).
+
 ### Colaboradores y horarios
 - [ ] **Hub → Horarios → Nuevo horario:** lunes a viernes 9–18 con 60 min de comida y sábado 9–14 sin comida. **Esperado:** el resumen en vivo dice «Lun–Vie … · Sáb …» y las horas por semana.
 - [ ] Asígnalo a un colaborador. En su app, **Mi jornada → Mi horario**. **Esperado:** muestra los dos turnos. Un sábado a las 9:05, la puntualidad dice «A tiempo».
@@ -152,7 +173,8 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 
 | Prueba | Resultado |
 |---|---|
-| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` (41 casos) | ✅ 41/41 |
+| `pruebas/api.test.mjs` + `pruebas/admin.test.mjs` + `pruebas/recibos.test.mjs` + `pruebas/version.test.mjs` (50 casos) | ✅ 50/50 |
+| `pruebas/recibos.e2e.cjs`: aviso con imagen para una unidad (solo le llega a esa unidad), subir XML+PDF con revisión (sin colaborador, PDF sobrante, sin PDF), aviso automático, recibo en la app (detalle, PDF, acuse, sin internet) y acuse en el Hub | ✅ |
 | `pruebas/version.test.mjs`: misma versión en config.js, sw.js y el Hub; todos los módulos del Hub en su import map | ✅ |
 | Navegador con archivos de una versión vieja en caché (7 días, como el hosting antes) que abre el Hub actualizado: con 1.2.3 seguía viendo el Hub viejo; con 1.2.4 carga la versión nueva a la primera | ✅ |
 | `pruebas/ficha.e2e.cjs`: horario por día, importación de un Excel con tus columnas (título arriba, fechas de Excel, ceros perdidos, +52, errores), PIN, ficha, exportación | ✅ |

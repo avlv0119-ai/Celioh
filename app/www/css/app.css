@@ -507,3 +507,35 @@ img, svg { display: block; }
   .cielo__clima { flex-direction: row; border-left: 0; padding-left: 0; }
   .mosaico { grid-template-columns: 1fr; }
 }
+
+/* -------------------------------------------------------------- Avisos con imágenes */
+.aviso-item__imgs { display: flex; gap: 6px; margin-top: 2px; }
+.aviso-item__imgs img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--cloud-2); }
+.aviso-item__mas { width: 56px; height: 56px; border-radius: 10px; display: grid; place-items: center; background: var(--cloud-2); color: var(--ink-2); font-weight: 700; font-size: var(--fs-sm); }
+.aviso-hoja__imgs { display: flex; flex-direction: column; gap: var(--s-3); }
+.aviso-hoja__imgs a { display: block; border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--border); background: var(--cloud-2); }
+.aviso-hoja__imgs img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+
+/* -------------------------------------------------------------- Recibos de nómina */
+.recibos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.recibo-item {
+  width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); text-align: left;
+  border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-soft); box-shadow: var(--sh-1); cursor: pointer; color: var(--ink);
+}
+.recibo-item--nuevo { background: var(--white); border-color: var(--celestial-200); }
+.recibo-item__ico { width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; background: var(--sunlight-50); color: var(--late-fg); }
+.recibo-item__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.recibo-item__txt > span { color: var(--ink-2); font-size: var(--fs-sm); }
+.recibo-item__meta:empty { display: none; }
+.recibo-item__neto { font-weight: 800; font-size: var(--fs-lg); white-space: nowrap; }
+.recibo-hoja { align-items: stretch; }
+.recibo-hoja h2 { font-size: var(--fs-2xl); text-align: center; }
+.recibo-hoja__neto { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--s-4); border-radius: var(--r-card); background: var(--celestial-50); }
+.recibo-hoja__neto span, .recibo-hoja__neto small { color: var(--ink-2); font-size: var(--fs-sm); }
+.recibo-hoja__neto strong { font: 800 2rem/1.1 var(--font-display); color: var(--midnight); }
+.recibo-hoja__seccion h3 { font-size: var(--fs-md); margin: 0 0 var(--s-1); }
+.recibo-hoja .datos > div { padding: var(--s-2) 0; }
+.datos__total dt, .datos__total dd { font-weight: 800; color: var(--ink); }
+.recibo-hoja__fiscal dd { font-size: var(--fs-xs); overflow-wrap: anywhere; max-width: 60%; }
+.mono { font-family: var(--font-mono); }
+a.btn[aria-disabled="true"] { opacity: 0.6; }

@@ -277,6 +277,72 @@ function avisoDestacado(E) {
     </button>`;
 }
 
+// ------------------------------------------------------------------ recibos de nómina
+export const dinero = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n || 0);
+export const fechaYmd = (ymd, opc = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat('es-MX', { ...opc, timeZone: 'UTC' })
+  .format(new Date(`${ymd}T12:00:00Z`)).replace(/\./g, '');
+export const periodoRecibo = (r) => `${fechaYmd(r.periodo_inicio, { day: 'numeric', month: 'short' })} – ${fechaYmd(r.periodo_fin)}`;
+
+export function vistaRecibos(E) {
+  const lista = E.recibos || [];
+  const nuevos = lista.filter((r) => !r.visto_ms).length;
+  return `
+    <header class="cabecera cabecera--volver">
+      <button type="button" class="volver" data-ir="perfil" aria-label="Volver a Perfil">${icono('arrow-left', { tam: 22 })}</button>
+      <div><h1>Recibos de nómina</h1><p>${nuevos ? `${nuevos} ${nuevos === 1 ? 'recibo nuevo' : 'recibos nuevos'}` : 'Tus recibos timbrados'}</p></div>
+    </header>
+    ${!E.enLinea ? `<p class="nota nota--suave">${icono('wifi-off', { tam: 18 })}<span>Sin conexión: ves tus recibos guardados. Para abrir el PDF o el XML necesitas internet.</span></p>` : ''}
+    ${lista.length ? `<ul class="recibos">${lista.map((r) => `
+      <li>
+        <button type="button" class="recibo-item ${r.visto_ms ? '' : 'recibo-item--nuevo'}" data-recibo="${r.id}">
+          <span class="recibo-item__ico">${icono('receipt', { tam: 22 })}</span>
+          <span class="recibo-item__txt">
+            <strong>${esc(periodoRecibo(r))}</strong>
+            <span>Pagado el ${esc(fechaYmd(r.fecha_pago, { day: 'numeric', month: 'long' }))}${r.tipo_nomina === 'E' ? ' · Extraordinaria' : ''}</span>
+            <span class="recibo-item__meta">${!r.visto_ms ? `<span class="badge badge--pend">${icono('mail')}Nuevo</span>`
+              : r.acuse_ms ? `<span class="badge badge--ok">${icono('check-check')}Recibido</span>` : ''}</span>
+          </span>
+          <span class="recibo-item__neto num">${esc(dinero(r.neto))}</span>
+        </button>
+      </li>`).join('')}</ul>`
+    : `<p class="vacio">${icono('receipt', { tam: 22 })} Aún no tienes recibos. Aquí aparecerán cuando RH los suba.</p>`}`;
+}
+
+/** Contenido de la hoja de un recibo (detalle con percepciones y deducciones). */
+export function hojaRecibo(r, { enLinea }) {
+  const d = r.detalle || {};
+  const lista = (titulo, items, total, signo = '') => items && items.length ? `
+    <section class="recibo-hoja__seccion">
+      <h3>${titulo}</h3>
+      <dl class="datos">${items.map((x) => `<div><dt>${esc(x.concepto || x.clave)}</dt><dd class="num">${signo}${esc(dinero(x.importe))}</dd></div>`).join('')}
+        <div class="datos__total"><dt>Total</dt><dd class="num">${signo}${esc(dinero(total))}</dd></div></dl>
+    </section>` : '';
+  return `
+    <article class="detalle recibo-hoja">
+      <span class="aviso-hoja__ico">${icono('receipt', { tam: 26 })}</span>
+      <h2>Recibo de nómina</h2>
+      <p class="aviso-hoja__meta">${esc(periodoRecibo(r))} · pagado el ${esc(fechaYmd(r.fecha_pago, { day: 'numeric', month: 'long', year: 'numeric' }))}</p>
+      <div class="recibo-hoja__neto"><span>Neto pagado</span><strong class="num">${esc(dinero(r.neto))}</strong>
+        ${r.dias_pagados ? `<small>${esc(String(+r.dias_pagados))} días pagados</small>` : ''}</div>
+      ${lista('Percepciones', d.percepciones, r.percepciones)}
+      ${lista('Otros pagos', (d.otros_pagos || []).filter((x) => x.importe > 0), r.otros_pagos)}
+      ${lista('Deducciones', d.deducciones, r.deducciones, '−')}
+      <dl class="datos recibo-hoja__fiscal">
+        <div><dt>Empresa</dt><dd>${esc(r.emisor.nombre || r.emisor.rfc)}</dd></div>
+        <div><dt>Folio fiscal</dt><dd class="mono">${esc(r.uuid)}</dd></div>
+      </dl>
+      <div class="botones botones--columna">
+        ${r.tiene_pdf ? `<a class="btn btn--primario" data-archivo="pdf" href="#" target="_blank" rel="noopener">${icono('file-text', { tam: 20 })}<span>Ver PDF</span></a>` : ''}
+        <a class="btn btn--terciario" data-archivo="xml" href="#" target="_blank" rel="noopener">${icono('file-code', { tam: 20 })}<span>Descargar XML</span></a>
+        ${r.acuse_ms
+          ? `<p class="nota nota--suave">${icono('check-check', { tam: 18 })}<span>Confirmaste que lo recibiste el ${esc(new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long' }).format(r.acuse_ms))}.</span></p>`
+          : `<button type="button" class="btn btn--secundario" data-acuse ${enLinea ? '' : 'disabled'}>${icono('check-check', { tam: 20 })}<span>Confirmo que recibí mi recibo</span></button>`}
+        ${enLinea ? '' : `<p class="ayuda">Sin conexión: conéctate para abrir el PDF, el XML o confirmar.</p>`}
+        <button type="button" class="btn btn--terciario" data-accion="cerrar-hoja">Cerrar</button>
+      </div>
+    </article>`;
+}
+
 export function vistaAvisos(E) {
   const lista = E.avisos;
   const sinLeer = lista.filter((a) => !a.leido_ms).length;
@@ -289,10 +355,11 @@ export function vistaAvisos(E) {
     ${lista.length ? `<ul class="avisos">${lista.map((a) => `
       <li>
         <button type="button" class="aviso-item ${a.leido_ms ? '' : 'aviso-item--nuevo'}" data-aviso="${a.id}">
-          <span class="aviso-item__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : 'megaphone', { tam: 20 })}</span>
+          <span class="aviso-item__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : a.categoria === 'nomina' ? 'receipt' : 'megaphone', { tam: 20 })}</span>
           <span class="aviso-item__txt">
             <span class="aviso-item__cab"><strong>${esc(a.titulo)}</strong>${a.leido_ms ? '' : '<span class="punto-nuevo" aria-label="Sin leer"></span>'}</span>
             <span class="aviso-item__msg">${esc(a.mensaje)}</span>
+            ${a.imagenes && a.imagenes.length ? `<span class="aviso-item__imgs">${a.imagenes.slice(0, 3).map((i) => `<img src="${esc(i.url)}" alt="" loading="lazy">`).join('')}${a.imagenes.length > 3 ? `<span class="aviso-item__mas">+${a.imagenes.length - 3}</span>` : ''}</span>` : ''}
             <span class="aviso-item__meta">${esc(fmtRelativo(a.creado_ms))}${a.importancia === 'importante' ? ` · <span class="badge badge--err">${icono('triangulo')}Importante</span>` : ''}${a.requiere_confirmacion ? (a.confirmado_ms ? ` · <span class="badge badge--ok">${icono('check-check')}Enterado</span>` : ` · <span class="badge badge--pend">${icono('check-check')}Confirma que lo leíste</span>`) : ''}</span>
           </span>
         </button>
@@ -478,6 +545,12 @@ export function vistaPerfil(E) {
         <div><dt>Horario</dt><dd>${h ? agruparSemana(h).map((g) => `${etiquetaDias(g.dias)} ${esc(hora12(g.entrada))}–${esc(hora12(g.salida))}`).join('<br>') : 'Sin horario'}</dd></div>
       </dl>
     </section>
+
+    <button type="button" class="fila-enlace fila-enlace--tarjeta" data-ir="recibos">
+      <span class="fila-enlace__ico">${icono('receipt', { tam: 20 })}</span>
+      <span>Recibos de nómina${(E.recibos || []).filter((r) => !r.visto_ms).length ? ` <span class="badge badge--err">${(E.recibos || []).filter((r) => !r.visto_ms).length} nuevo${(E.recibos || []).filter((r) => !r.visto_ms).length === 1 ? '' : 's'}</span>` : ''}</span>
+      ${icono('chevron-right', { tam: 20 })}
+    </button>
 
     <button type="button" class="fila-enlace fila-enlace--tarjeta" data-ir="avisos">
       <span class="fila-enlace__ico">${icono('megaphone', { tam: 20 })}</span>

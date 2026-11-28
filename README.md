@@ -95,6 +95,7 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 > **¿Ya tenías la base creada con una versión anterior?** Importa en orden las migraciones que te falten de `api/migraciones/`; cada una solo agrega lo nuevo:
 > - `001_avisos.sql`: avisos y notificaciones.
 > - `002_ficha_y_horarios.sql`: ficha del colaborador y horarios por día.
+> - `003_imagenes_unidad_recibos.sql`: avisos con imágenes y por unidad, y recibos de nómina.
 >
 > Si importas `schema.sql` por primera vez, no hace falta ninguna.
 
@@ -425,7 +426,8 @@ La puntualidad, las horas esperadas, el estado de hoy en el Hub y «Mi horario»
 ### Avisos y notificaciones
 - **Hub → Avisos → Nuevo aviso:**
   - Título y mensaje.
-  - A quién: todo el equipo, una sede, un departamento o personas específicas (con buscador). El Hub muestra en vivo cuántos lo recibirán.
+  - A quién: todo el equipo, una sede, una **unidad**, un departamento o personas específicas (con buscador). El Hub muestra en vivo cuántos lo recibirán.
+  - Hasta **4 imágenes** (carteles, fotos, menús). El Hub las achica antes de subirlas y el servidor las vuelve a guardar sin metadatos (por ejemplo, sin la ubicación GPS de la foto). En la app se ven en la bandeja y en grande al abrir el aviso, también sin internet una vez descargadas; en Android la notificación muestra la imagen.
   - Importancia: normal o importante.
   - Opcional: pedir confirmación de «Enterado».
   - Vigencia: sin vencimiento, 1, 7 o 30 días.
@@ -447,6 +449,23 @@ La puntualidad, las horas esperadas, el estado de hoy en el Hub y «Mi horario»
   - **Retirar**: deja de verse en los teléfonos y se conservan las lecturas.
   - Todo queda en Auditoría.
 - **Avisos automáticos:** cuando RH ajusta, anula o agrega una checada, el colaborador recibe un aviso con el cambio y el motivo. Se ven en la pestaña «Automáticos».
+
+### Recibos de nómina
+**Celioh no timbra.** Timbrar un CFDI de nómina solo lo puede hacer un PAC autorizado por el SAT, y todos cobran por timbre. Celioh guarda y muestra los recibos que **ya timbró** tu sistema de nómina o tu contador.
+
+- **Hub → Recibos de nómina → Subir recibos:**
+  - Elige todos los XML y PDF a la vez.
+  - Cada PDF se une con su XML por el mismo nombre de archivo o por su folio fiscal (UUID).
+  - La revisión previa lee cada XML (CFDI 4.0 o 3.3 con complemento de nómina 1.2 y timbre fiscal) y lo asigna al colaborador por **RFC**, luego **CURP** y luego **N° de empleado**.
+  - Muestra qué está listo, qué ya estaba (no se duplica), qué tiene errores (no es de nómina, no está timbrado, no hay colaborador…) y qué PDF sobra.
+  - Al subir, se avisa a cada colaborador con «Ya está tu recibo de nómina» (bandeja y notificación).
+- **En el Hub, por fecha de pago:** recibos, cuántos lo abrieron, cuántos confirmaron de recibido y el total neto. Puedes ver el PDF, descargar el XML o **Quitar** un recibo (por ejemplo, si se canceló ante el SAT); queda en Auditoría con el motivo y, si lo vuelves a subir, se restaura.
+- **En la app (Perfil → Recibos de nómina):**
+  - Neto, periodo, percepciones, deducciones y folio fiscal; la lista se ve también sin internet.
+  - **Ver PDF** y **Descargar XML** (con internet).
+  - **Confirmo que recibí mi recibo**: RH ve la fecha del acuse.
+- **Privacidad:** cada colaborador solo ve los suyos. Los archivos se guardan en una carpeta que la web no puede abrir (`api/archivos/`, o la que pongas en `almacen` de `config.php`; mejor si está fuera de `public_html`). Se descargan con un enlace firmado que vence en 15 minutos.
+- **Respaldo:** incluye la carpeta de archivos en tus respaldos, además de la base de datos.
 
 ### Empresa y administradores
 - **Código de empresa** (Configuración → Empresa): es lo que tus colaboradores escriben al iniciar sesión.

@@ -23,9 +23,10 @@ const ACCIONES = {
   'configuracion.editar': 'Cambio de configuración',
   'biometria.registrar': 'Activó Face ID / huella', 'biometria.quitar': 'Desactivó Face ID / huella',
   'organizacion.crear': 'Empresa creada',
+  'recibo.subir': 'Recibos de nómina subidos', 'recibo.quitar': 'Recibo de nómina quitado',
   'aviso.enviar': 'Aviso enviado', 'aviso.recordar': 'Recordatorio de aviso', 'aviso.retirar': 'Aviso retirado',
 };
-const ENTIDADES = [['', 'Todo'], ['checada', 'Checadas'], ['empleado', 'Colaboradores'], ['sede', 'Sedes'], ['horario', 'Horarios'], ['configuracion', 'Configuración'], ['aviso', 'Avisos'], ['administrador', 'Accesos']];
+const ENTIDADES = [['', 'Todo'], ['checada', 'Checadas'], ['empleado', 'Colaboradores'], ['sede', 'Sedes'], ['horario', 'Horarios'], ['configuracion', 'Configuración'], ['aviso', 'Avisos'], ['recibo', 'Recibos de nómina'], ['administrador', 'Accesos']];
 
 function cambios(antes, despues) {
   if (!antes && !despues) return '';

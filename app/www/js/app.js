@@ -15,8 +15,9 @@ import { debeInstalar, esNativo } from './plataforma.js';
 import { iniciarNativo } from './nativo.js';
 import { checar, estaOcupado } from './checar.js';
 import { bandeja, marcar, sincronizarAvisos } from './avisos.js';
+import { misRecibos, sincronizarRecibos, marcarVisto, confirmarRecibido, enlace, enlaceVigente } from './recibos.js';
 import {
-  marco, vistaInicio, vistaJornada, vistaHistorial, vistaPerfil, vistaLogin, vistaInstalar, vistaAvisos,
+  marco, vistaInicio, vistaJornada, vistaHistorial, vistaPerfil, vistaLogin, vistaInstalar, vistaAvisos, vistaRecibos, hojaRecibo,
   estadoRegistro, rangoPeriodo, capitalizar,
 } from './vistas.js';
 
@@ -76,6 +77,7 @@ async function iniciar() {
   await entrar();
   if (params.has('sincronizar')) sincronizarAhora('notificacion');
   if (params.get('aviso')) abrirAvisoPorId(Number(params.get('aviso')));
+  if (params.has('recibos')) ir('recibos');
 }
 
 async function cargarLogo() {
@@ -95,6 +97,7 @@ function registrarServiceWorker() {
     if (e.data && e.data.tipo === 'sincronizado') refrescar();
     if (e.data && e.data.tipo === 'sincronizar') sincronizarAhora('notificacion');
     if (e.data && e.data.tipo === 'abrir-aviso') abrirAvisoPorId(e.data.id);
+    if (e.data && e.data.tipo === 'abrir-recibos') ir('recibos');
   });
 }
 
@@ -106,6 +109,7 @@ async function entrar() {
   E.biometria = await kvGet('biometria');
   E.ultimaSync = await kvGet('ultima_sync_ms');
   E.avisos = (await bandeja()).lista;
+  E.recibos = (await misRecibos()).lista;
   await recargarLocales();
   render();
 
@@ -118,6 +122,7 @@ async function entrar() {
   // Al abrir: sincronizar y refrescar datos del servidor
   sincronizarAhora('apertura');
   refrescarPerfil();
+  actualizarRecibos();
   cargarHistorial(35);
   actualizarClima();
   setInterval(tic, 1000);
@@ -258,7 +263,7 @@ async function actualizarClima() {
 function render() {
   if (!E.perfil) return;
   calcular();
-  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E), avisos: () => vistaAvisos(E) };
+  const vistas = { inicio: () => vistaInicio(E, LOGO), jornada: () => vistaJornada(E), historial: () => vistaHistorial(E), perfil: () => vistaPerfil(E), avisos: () => vistaAvisos(E), recibos: () => vistaRecibos(E) };
   const scroll = window.scrollY;
   raiz.innerHTML = marco(E, vistas[E.vista]());
   window.scrollTo(0, scroll);
@@ -291,6 +296,55 @@ function ir(vista) {
   if (vista === 'historial') asegurarHistorial();
   if (vista === 'perfil') prepararPerfil();
   if (vista === 'avisos') sincronizarAvisos().catch(() => {});
+  if (vista === 'recibos') actualizarRecibos();
+}
+
+// ------------------------------------------------------------------ recibos de nómina
+async function actualizarRecibos() {
+  try {
+    E.recibos = (await sincronizarRecibos()).lista;
+    if ((E.vista === 'recibos' || E.vista === 'perfil') && !hayHoja()) render();
+  } catch { /* sin red: se usa la copia del teléfono */ }
+}
+
+function mostrarRecibo(id) {
+  const r = E.recibos.find((x) => x.id === id);
+  if (!r) return;
+  const h = abrirHoja(hojaRecibo(r, { enLinea: E.enLinea }), { etiqueta: 'Recibo de nómina' });
+  const preparar = async (tipo) => {
+    const a = h.el.querySelector(`[data-archivo="${tipo}"]`);
+    if (!a) return;
+    try { a.href = await enlace(id, tipo); a.removeAttribute('aria-disabled'); } catch { a.setAttribute('aria-disabled', 'true'); }
+  };
+  h.el.querySelectorAll('[data-archivo]').forEach((a) => {
+    a.setAttribute('aria-disabled', 'true');
+    a.addEventListener('click', async (e) => {
+      // El enlace se firma al abrir el recibo y vence en 15 min: si ya no sirve, se pide otro
+      if (!enlaceVigente(id, a.dataset.archivo)) {
+        e.preventDefault();
+        if (!navigator.onLine) return aviso('Conéctate a internet para abrir el archivo.', 'error');
+        await preparar(a.dataset.archivo);
+        aviso('Listo, tócalo de nuevo para abrirlo.', 'info');
+      }
+    });
+  });
+  if (E.enLinea) {
+    preparar('pdf');
+    preparar('xml');
+    if (!r.visto_ms) marcarVisto(id).then((b) => { E.recibos = b.lista; }).catch(() => {});
+  }
+  const acuse = h.el.querySelector('[data-acuse]');
+  if (acuse) acuse.addEventListener('click', async () => {
+    acuse.disabled = true;
+    try {
+      E.recibos = (await confirmarRecibido(id)).lista;
+      cerrarHoja();
+      aviso('Gracias. RH verá que recibiste tu recibo.', 'ok');
+    } catch (ex) {
+      acuse.disabled = false;
+      aviso(ex.message || 'No se pudo confirmar. Intenta con internet.', 'error');
+    }
+  });
 }
 
 async function asegurarHistorial() {
@@ -317,6 +371,7 @@ function alClic(e) {
   if (b.dataset.periodo) { E.periodo = b.dataset.periodo; render(); asegurarHistorial(); return; }
   if (b.dataset.detalle) return mostrarDetalle(b.dataset.detalle);
   if (b.dataset.aviso) return mostrarAviso(Number(b.dataset.aviso));
+  if (b.dataset.recibo) return mostrarRecibo(Number(b.dataset.recibo));
   switch (b.dataset.accion) {
     case 'sincronizar': return sincronizarManual();
     case 'renovar-sesion': return renovarSesion();
@@ -421,11 +476,15 @@ function mostrarAviso(id) {
   const pideEnterado = a.requiere_confirmacion && !a.confirmado_ms;
   const h = abrirHoja(`
     <article class="detalle aviso-hoja">
-      <span class="aviso-hoja__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : 'megaphone', { tam: 26 })}</span>
+      <span class="aviso-hoja__ico aviso-item__ico--${a.categoria === 'correccion' ? 'corr' : a.importancia}">${icono(a.categoria === 'correccion' ? 'pencil' : a.categoria === 'nomina' ? 'receipt' : 'megaphone', { tam: 26 })}</span>
       <h2>${esc(a.titulo)}</h2>
       <p class="aviso-hoja__meta">${esc(a.autor)} · ${esc(capitalizar(fmtFechaLarga(a.creado_ms, E.tz)))}, ${esc(fmtHora(a.creado_ms, E.tz))}</p>
       ${a.importancia === 'importante' ? `<span class="badge badge--err">${icono('triangulo')}Importante</span>` : ''}
       <p class="aviso-hoja__msg">${esc(a.mensaje)}</p>
+      ${a.imagenes && a.imagenes.length ? `<div class="aviso-hoja__imgs">${a.imagenes.map((i, n) => `
+        <a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Ver imagen ${n + 1} en grande">
+          <img src="${esc(i.url)}" alt="Imagen ${n + 1} del aviso" ${i.ancho ? `width="${i.ancho}" height="${i.alto}"` : ''} loading="lazy"></a>`).join('')}</div>` : ''}
+      ${a.categoria === 'nomina' ? `<button type="button" class="btn btn--primario" data-ver-recibos>${icono('receipt', { tam: 20 })}<span>Ver mis recibos</span></button>` : ''}
       ${a.confirmado_ms ? `<p class="nota nota--suave">${icono('check-check', { tam: 18 })}<span>Confirmaste que lo leíste el ${esc(fmtFechaLarga(a.confirmado_ms, E.tz))}.</span></p>` : ''}
       <div class="botones botones--columna">
         ${pideEnterado ? `<button type="button" class="btn btn--primario" data-enterado autofocus>${icono('check-check', { tam: 20 })}<span>Enterado</span></button>` : ''}
@@ -433,6 +492,8 @@ function mostrarAviso(id) {
       </div>
     </article>`, { etiqueta: a.titulo });
   marcar(id).catch(() => {});
+  const vr = h.el.querySelector('[data-ver-recibos]');
+  if (vr) vr.addEventListener('click', () => { cerrarHoja(); ir('recibos'); });
   const b = h.el.querySelector('[data-enterado]');
   if (b) b.addEventListener('click', async () => {
     await marcar(id, { confirmar: true });

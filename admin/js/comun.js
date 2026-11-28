@@ -37,8 +37,9 @@ export async function api(ruta, { metodo = 'GET', cuerpo, timeout = 30000 } = {}
   try {
     r = await fetch(`${self.CELIOH.API_URL.replace(/\/+$/, '')}/${ruta}`, {
       method: metodo,
-      headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: `Bearer ${s.token}` } : {}) },
-      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+      // FormData (archivos) se manda tal cual: el navegador pone el multipart
+      headers: { ...(cuerpo instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(s ? { Authorization: `Bearer ${s.token}` } : {}) },
+      body: cuerpo instanceof FormData ? cuerpo : cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
       signal: control.signal,
       cache: 'no-store',
     });
@@ -57,6 +58,42 @@ export async function api(ruta, { metodo = 'GET', cuerpo, timeout = 30000 } = {}
     throw new ErrorApi((datos && datos.error) || `Error del servidor (${r.status}).`, r.status, datos);
   }
   return datos;
+}
+
+/**
+ * Achica una foto en el navegador antes de subirla (máx. 1600 px, JPEG) para que
+ * llegue rápido a los teléfonos. Los GIF se mandan tal cual (pueden ser animados).
+ */
+export async function prepararImagen(archivo, lado = 1600) {
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(archivo.type)) throw new Error('Solo se aceptan imágenes JPG, PNG, WebP o GIF.');
+  if (archivo.type === 'image/gif') {
+    if (archivo.size > 6 * 1024 * 1024) throw new Error('El GIF pesa más de 6 MB.');
+    return archivo;
+  }
+  const bmp = await createImageBitmap(archivo).catch(() => { throw new Error('No se pudo leer la imagen.'); });
+  const escala = Math.min(1, lado / Math.max(bmp.width, bmp.height));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = Math.round(bmp.width * escala);
+  lienzo.height = Math.round(bmp.height * escala);
+  const ctx = lienzo.getContext('2d');
+  ctx.fillStyle = '#ffffff'; // fondo blanco para PNG con transparencia
+  ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+  ctx.drawImage(bmp, 0, 0, lienzo.width, lienzo.height);
+  bmp.close();
+  const blob = await new Promise((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.85));
+  return new File([blob], archivo.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+}
+
+/** Abre una URL firmada que devolvió la API (PDF/XML de recibos) en otra pestaña. */
+export async function abrirEnlace(ruta) {
+  const ventana = window.open('', '_blank');
+  try {
+    const { url } = await api(ruta);
+    if (ventana) ventana.location.href = url; else location.href = url;
+  } catch (e) {
+    if (ventana) ventana.close();
+    throw e;
+  }
 }
 
 // ------------------------------------------------------------------ formato
