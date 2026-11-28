@@ -469,7 +469,7 @@ Avisos que se mandan solos. Hay plantillas listas para empezar:
 - Cualquier aviso (o aviso de un flujo) puede abrirse con una animación pequeña: 👋 bienvenida, 🎉 celebración (confeti), ✨ destellos o 🚀 cohete. El Hub la muestra en la vista previa.
 - La app y el Hub tienen transiciones suaves al cambiar de pantalla, al abrir hojas y diálogos, y en las listas.
 - Todo se apaga si el teléfono o la computadora tienen activado «Reducir movimiento».
-- **Animación al abrir la app**: el punto de «Celioh.» sale como un sol, vuela a su lugar mientras se escribe la marca y la pantalla se levanta (~1 s). La app carga por debajo, así que no se pierde tiempo. Sale completa la primera vez del día; después, una versión corta (~½ s). Con «Reducir movimiento» no hay animación.
+- **Animación al abrir la app**: solo el logo: el punto de «Celioh.» aparece al centro, vuela a su lugar mientras se escribe la marca y la pantalla se levanta (~1 s). La app carga por debajo, así que no se pierde tiempo. Sale completa la primera vez del día; después, una versión corta (~½ s). Con «Reducir movimiento» no hay animación.
 - **Sin zoom en la app** (iPhone y Android): no se puede pellizcar ni hacer doble toque para acercar; si algo llega a acercar la pantalla, vuelve sola a su tamaño. El tamaño de letra del teléfono se sigue respetando. Se aplica al subir la actualización (iPhone/navegador) y al recompilar el APK (Android).
 
 ### Recibos de nómina

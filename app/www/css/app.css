@@ -28,60 +28,42 @@ img, svg { display: block; }
 .num { font-family: var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 
 /* -------------------------------------------------------------- arranque */
-/* Al abrir la app: el punto de «Celioh.» sale como un sol, la marca se escribe
-   hacia él y la pantalla se levanta. ~1 s; la app carga por debajo mientras tanto. */
+/* Al abrir la app, solo el logo: el punto de «Celioh.» aparece al centro, vuela a
+   su lugar mientras la marca se escribe hacia él y la pantalla se levanta.
+   ~1 s; la app carga por debajo mientras tanto. */
 .arranque {
   position: fixed; inset: 0; z-index: 100;
   display: grid; place-items: center;
   background: var(--cloud); overflow: hidden;
   transition: opacity 0.42s var(--ease), visibility 0s linear 0.42s;
 }
-.arranque__cielo {
-  position: absolute; inset: 0 0 auto; height: 300px;
-  background: var(--sky-amanecer); border-radius: 0 0 48px 48px;
-  opacity: 0; animation: arranque-cielo 0.9s var(--ease) 0.1s forwards;
-}
-.arranque__sol {
-  position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px 0 0 -170px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--sunlight) 0%, rgba(236, 231, 179, 0.55) 45%, rgba(236, 231, 179, 0) 100%);
-  opacity: 0; animation: arranque-sol 0.9s var(--ease) forwards, arranque-respira 2.4s ease-in-out 1.1s infinite;
-}
 .arranque__logo { position: relative; width: min(62vw, 240px); height: auto; color: var(--celestial); overflow: visible; transition: transform 0.42s var(--ease), opacity 0.18s ease; }
 .arranque__letras { clip-path: inset(-5% 100% -5% 0); animation: arranque-escribe 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.42s forwards; }
 .arranque__punto {
-  fill: var(--sunlight-600); transform-box: fill-box; transform-origin: center;
-  /* Sale al centro de la pantalla como un sol y vuela a su lugar como el punto de la marca.
-     (-1155% = distancia del punto al centro del logo, en tamaños de punto) */
-  opacity: 0; transform: translate(-1155%, 250%) scale(0.6);
-  animation: arranque-punto 0.95s cubic-bezier(0.5, 0, 0.2, 1) forwards, arranque-punto-color 0.3s ease 0.85s forwards;
+  fill: var(--celestial); transform-box: fill-box; transform-origin: center;
+  /* -1155% = distancia del punto al centro del logo, en tamaños de punto */
+  opacity: 0; transform: translate(-1155%, 0) scale(0);
+  animation: arranque-punto 0.95s cubic-bezier(0.5, 0, 0.2, 1) forwards;
 }
 .arranque--sale { opacity: 0; visibility: hidden; pointer-events: none; }
 .arranque--sale .arranque__logo { transform: translateY(-12px) scale(1.03); opacity: 0; }
 /* Mientras está el arranque, la primera pantalla espera para hacer su entrada al levantarse */
 .arrancando #app * { animation-play-state: paused !important; }
 /* Versión corta (ya se abrió hoy): la marca aparece completa y se levanta */
-.arranque-rapido .arranque__cielo { animation-duration: 0.3s; animation-delay: 0s; }
-.arranque-rapido .arranque__sol { animation: arranque-sol 0.35s var(--ease) forwards; }
 .arranque-rapido .arranque__letras { animation: none; clip-path: none; }
-.arranque-rapido .arranque__punto { animation: none; opacity: 1; transform: none; fill: var(--celestial); }
+.arranque-rapido .arranque__punto { animation: none; opacity: 1; transform: none; }
 .arranque-rapido .arranque__logo { animation: celioh-aparece 0.3s var(--ease) both; }
-@keyframes arranque-cielo { to { opacity: 0.55; } }
-@keyframes arranque-sol { from { opacity: 0; transform: translateY(36px) scale(0.6); } to { opacity: 1; transform: none; } }
-@keyframes arranque-respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @keyframes arranque-escribe { to { clip-path: inset(-5% -2% -5% 0); } }
 @keyframes arranque-punto {
-  0%   { opacity: 0; transform: translate(-1155%, 250%) scale(0.6); }
-  30%  { opacity: 1; transform: translate(-1155%, -40%) scale(3.6); }
-  45%  { transform: translate(-1155%, -40%) scale(3.6); }
+  0%   { opacity: 0; transform: translate(-1155%, 0) scale(0); }
+  25%  { opacity: 1; transform: translate(-1155%, 0) scale(2.6); }
+  45%  { transform: translate(-1155%, 0) scale(2.6); }
   88%  { transform: translate(0, 0) scale(0.85); }
   100% { opacity: 1; transform: translate(0, 0) scale(1); }
 }
-@keyframes arranque-punto-color { to { fill: var(--celestial); } }
 @media (prefers-reduced-motion: reduce) {
-  .arranque__cielo, .arranque__sol { animation: none; opacity: 0; }
   .arranque__letras { animation: none; clip-path: none; }
-  .arranque__punto { animation: none; transform: none; opacity: 1; fill: var(--celestial); }
+  .arranque__punto { animation: none; transform: none; opacity: 1; }
 }
 
 /* -------------------------------------------------------------- marco */

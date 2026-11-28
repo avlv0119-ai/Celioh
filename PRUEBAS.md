@@ -132,7 +132,7 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 - [ ] Manda un aviso con **Celebración**. **Esperado:** al abrirlo en la app sale confeti; con «Reducir movimiento» activado, se ve fijo.
 - [ ] En la app, cambia de pantalla. **Esperado:** las secciones entran suavemente.
 - [ ] Intenta pellizcar o hacer doble toque para acercar en iPhone y Android. **Esperado:** no hace zoom.
-- [ ] Cierra la app por completo y ábrela. **Esperado:** la primera vez del día, un sol dorado sale al centro, vuela a ser el punto de «Celioh.» mientras se escribe la marca y aparece la pantalla de inicio (~1 s). Las siguientes veces del día, una versión corta.
+- [ ] Cierra la app por completo y ábrela. **Esperado:** la primera vez del día, solo el logo: el punto de «Celioh.» aparece al centro y vuela a su lugar mientras se escribe la marca y aparece la pantalla de inicio (~1 s). Las siguientes veces del día, una versión corta.
 
 ### Recibos de nómina
 - [ ] Pide a tu contador los **XML y PDF timbrados** de una quincena. En **Hub → Recibos de nómina → Subir recibos**, elígelos todos. **Esperado:** la revisión asigna cada uno a su colaborador y explica los que no se encontraron (agrega su RFC en su ficha y vuelve a subirlos).
