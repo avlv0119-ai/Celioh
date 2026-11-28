@@ -82,23 +82,61 @@ async function iniciar() {
 }
 
 /**
- * Sin zoom en la app (iPhone y Android): el viewport ya lo pide, pero Safari en
- * iOS ignora «user-scalable=no», así que también se bloquean los gestos de
- * pellizco y el doble toque. El tamaño de letra del teléfono se sigue respetando.
+ * Sin zoom en la app (iPhone y Android). Tres capas, porque cada navegador
+ * respeta una distinta:
+ *  1. El viewport pide «user-scalable=no» (Android y la app de Capacitor).
+ *  2. CSS «touch-action: pan-x pan-y» solo deja desplazar (Chrome y Safari ≥ 13).
+ *  3. Safari en iOS ignora el viewport: se cancelan sus gestos de pellizco y,
+ *     si algo llega a acercar la pantalla, se regresa a su tamaño.
+ * El tamaño de letra que cada quien elige en su teléfono se sigue respetando.
  */
 function bloquearZoom() {
   const cancelar = (e) => e.preventDefault();
-  document.addEventListener('gesturestart', cancelar, { passive: false });
-  document.addEventListener('gesturechange', cancelar, { passive: false });
-  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  const opc = { passive: false };
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, cancelar, opc);
+  const dosDedos = (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); };
+  document.addEventListener('touchstart', dosDedos, opc);
+  document.addEventListener('touchmove', dosDedos, opc);
+  // Doble toque en zonas sin botón (iOS antiguos que no respetan touch-action)
   let ultimo = 0;
   document.addEventListener('touchend', (e) => {
     const ahora = Date.now();
-    if (ahora - ultimo < 300 && !e.target.closest('input, textarea, select')) e.preventDefault();
+    if (ahora - ultimo < 300 && !e.target.closest('button, a, input, textarea, select, label, [role="button"]')) e.preventDefault();
     ultimo = ahora;
-  }, { passive: false });
+  }, opc);
+  // Si aun así la pantalla quedó acercada, se restablece
+  const meta = document.querySelector('meta[name="viewport"]');
+  const vv = window.visualViewport;
+  if (meta && vv) {
+    const original = meta.content;
+    vv.addEventListener('resize', () => {
+      if (vv.scale <= 1.01) return;
+      meta.content = original.replace('maximum-scale=1', 'maximum-scale=1.0001');
+      requestAnimationFrame(() => { meta.content = original; });
+    });
+  }
 }
 bloquearZoom();
+
+/**
+ * Levanta la animación de arranque (index.html) cuando la primera pantalla ya
+ * está lista y la animación cumplió su ~1 s. La entrada de la pantalla queda en
+ * pausa hasta entonces, para que se vea al levantarse.
+ */
+const ARRANQUE_MIN_MS = 1150;   // primera vez del día
+const ARRANQUE_RAPIDO_MS = 450; // las demás
+async function terminarArranque() {
+  const capa = document.getElementById('arranque');
+  if (!capa || capa.classList.contains('arranque--sale')) return;
+  const calmado = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const minimo = calmado ? 0 : document.body.classList.contains('arranque-rapido') ? ARRANQUE_RAPIDO_MS : ARRANQUE_MIN_MS;
+  const falta = minimo - performance.now();
+  if (falta > 0) await new Promise((r) => setTimeout(r, falta));
+  raiz.removeAttribute('aria-busy');
+  capa.classList.add('arranque--sale');
+  document.body.classList.remove('arrancando');
+  setTimeout(() => capa.remove(), 500);
+}
 
 async function cargarLogo() {
   try {
@@ -688,4 +726,4 @@ function alEnviar() { /* los formularios manejan su propio submit */ }
 iniciar().catch((e) => {
   console.error(e);
   raiz.innerHTML = `<main class="instalar"><h1>No se pudo iniciar Celioh.</h1><p>${esc(e.message)}</p></main>`;
-});
+}).finally(terminarArranque);

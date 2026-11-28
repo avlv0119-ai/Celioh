@@ -49,6 +49,7 @@
   --twilight-50: #F3F2FC;
   --twilight-100: #E8E5F8;
   --sunlight-50: #FAF8E6;
+  --sunlight-600: #C9A93E;   /* sol del arranque y destellos (decorativo, no para texto) */
   --ink-2: #44505C;          /* texto secundario (7.6:1 sobre cloud) */
   --ink-3: #5F6B77;          /* texto terciario (5.3:1 sobre cloud) */
 
