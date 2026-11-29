@@ -85,22 +85,115 @@ function requerir_empleado(): array
     return $e;
 }
 
-/** Administrador autenticado. Corta con 401/403. */
+/** Roles dentro de una empresa. */
+const ROLES_ADMIN = ['admin' => 'Administrador', 'rh' => 'Recursos Humanos'];
+
+/**
+ * Lo que RH no puede hacer (el administrador sí). Por archivo de la API y método;
+ * '*' = cualquier método. Se revisa aquí, en el servidor, no solo en el menú del Hub.
+ * (administradores.php y empresas.php revisan sus propios permisos.)
+ */
+const SOLO_ADMINISTRADOR = [
+    'configuracion.php' => ['PUT', 'POST', 'DELETE'],
+    'sedes.php' => ['POST', 'PUT', 'DELETE'],
+    'sistema.php' => ['*'],
+    'auditoria.php' => ['*'],
+    'push_prueba.php' => ['*'],
+];
+
+/**
+ * Rol de una cuenta en una empresa, o null si no tiene acceso.
+ * Su empresa → su rol; empresas invitadas → el rol de la invitación; el dueño → administrador en todas.
+ */
+function rol_en_empresa(array $a, int $orgId): ?string
+{
+    if ((int) $a['organizacion_id'] === $orgId) {
+        return $a['rol'] ?? 'admin';
+    }
+    $r = valor('SELECT rol FROM administrador_empresas WHERE administrador_id = ? AND organizacion_id = ?', [$a['id'], $orgId]);
+    if ($r) {
+        return (string) $r;
+    }
+    return !empty($a['superadmin']) ? 'admin' : null;
+}
+
+/** Empresas a las que puede entrar una cuenta: [{id, nombre, codigo, rol, activa}]. */
+function empresas_de_admin(int $adminId): array
+{
+    $a = fila('SELECT id, organizacion_id, rol, superadmin FROM administradores WHERE id = ?', [$adminId]);
+    if (!$a) {
+        return [];
+    }
+    if (!empty($a['superadmin'])) {
+        $ls = filas('SELECT id, nombre, codigo, activo FROM organizaciones ORDER BY nombre');
+    } else {
+        $ls = filas(
+            'SELECT o.id, o.nombre, o.codigo, o.activo FROM organizaciones o
+              WHERE o.id = ? OR o.id IN (SELECT organizacion_id FROM administrador_empresas WHERE administrador_id = ?)
+              ORDER BY o.nombre',
+            [$a['organizacion_id'], $a['id']]
+        );
+    }
+    return array_map(fn($o) => ['id' => (int) $o['id'], 'nombre' => $o['nombre'], 'codigo' => $o['codigo'],
+        'rol' => rol_en_empresa($a, (int) $o['id']), 'activa' => (bool) $o['activo']], $ls);
+}
+
+/**
+ * Administrador autenticado en la empresa de su sesión (la que eligió en el Hub),
+ * con su rol en esa empresa. Corta con 401/403.
+ */
 function requerir_admin(): array
 {
     $s = sesion_valida('admin');
-    $a = fila(
-        'SELECT a.id, a.organizacion_id, a.correo, a.nombre, a.activo, o.nombre AS org_nombre, o.codigo AS org_codigo,
-                o.zona_horaria AS org_zona
-           FROM administradores a JOIN organizaciones o ON o.id = a.organizacion_id
-          WHERE a.id = ? AND a.organizacion_id = ? AND o.activo = 1',
-        [$s['usuario_id'], $s['organizacion_id']]
-    );
+    $a = fila('SELECT id, organizacion_id, correo, nombre, rol, superadmin, activo FROM administradores WHERE id = ?', [$s['usuario_id']]);
     if (!$a || !(int) $a['activo']) {
         fallar('Tu cuenta de administrador está desactivada.', 403, ['codigo' => 'cuenta_inactiva']);
     }
+    $org = (int) $s['organizacion_id'];
+    $o = fila('SELECT nombre, codigo, zona_horaria, activo FROM organizaciones WHERE id = ?', [$org]);
+    $rol = $o ? rol_en_empresa($a, $org) : null;
+    if (!$o || $rol === null || (!(int) $o['activo'] && empty($a['superadmin']))) {
+        fallar('Ya no tienes acceso a esta empresa.', 403, ['codigo' => 'sin_acceso_empresa']);
+    }
+    $a['empresa_propia'] = (int) $a['organizacion_id'];
+    $a['organizacion_id'] = $org;
+    $a['org_nombre'] = $o['nombre'];
+    $a['org_codigo'] = $o['codigo'];
+    $a['org_zona'] = $o['zona_horaria'];
+    $a['rol'] = $rol;
+    $a['superadmin'] = (bool) (int) $a['superadmin'];
     $a['_sesion'] = $s;
+
+    // Permisos por rol
+    $archivo = basename((string) ($_SERVER['SCRIPT_FILENAME'] ?? ''));
+    $metodos = SOLO_ADMINISTRADOR[$archivo] ?? [];
+    if ($rol !== 'admin' && $metodos && (in_array('*', $metodos, true) || in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', $metodos, true))) {
+        fallar('Tu rol (' . ROLES_ADMIN[$rol] . ') no puede hacer esto. Pídeselo a un administrador.', 403, ['codigo' => 'sin_permiso']);
+    }
     return $a;
+}
+
+/** Lo que el Hub sabe de quien inició sesión (y de la empresa en la que está). */
+function admin_publico(array $a): array
+{
+    return [
+        'id' => (int) $a['id'],
+        'nombre' => $a['nombre'],
+        'correo' => $a['correo'],
+        'rol' => $a['rol'] ?? 'admin',
+        'rol_txt' => ROLES_ADMIN[$a['rol'] ?? 'admin'],
+        'superadmin' => (bool) ($a['superadmin'] ?? false),
+        'organizacion' => ['id' => (int) $a['organizacion_id'], 'nombre' => $a['org_nombre'], 'codigo' => $a['org_codigo'], 'zona_horaria' => $a['org_zona']],
+        'empresas' => empresas_de_admin((int) $a['id']),
+    ];
+}
+
+/** Corta si quien llama no es administrador de la empresa (para acciones sueltas). */
+function exigir_rol_admin(array $a): void
+{
+    if ($a['rol'] !== 'admin') {
+        fallar('Solo un administrador puede hacer esto.', 403, ['codigo' => 'sin_permiso']);
+    }
 }
 
 function renovar_sesion(int $sesionId, int $segundos): int

@@ -80,11 +80,13 @@ if (!$ult) {
     $agregar('respaldo', 'ok', 'La base se respalda a diario', 'Último: ' . gmdate('Y-m-d H:i', (int) ($ult['creado_ms'] / 1000)) . ' UTC.');
 }
 
-// Cuenta demo
-$demo = fila("SELECT id, password_hash FROM administradores WHERE correo = 'admin@celioh.demo' AND activo = 1 AND organizacion_id = ?", [$org]);
-if ($demo && password_verify('Celioh2026!', $demo['password_hash'])) {
-    $agregar('admin_demo', 'error', 'La cuenta demo sigue con su contraseña pública',
-        'Cualquiera que haya leído la documentación puede entrar como admin@celioh.demo. En «Mi cuenta» cambia tu correo y contraseña, o da de baja esa cuenta en Configuración → Administradores.');
+// Cuentas demo
+$demosAdmin = array_filter(filas("SELECT id, correo, password_hash FROM administradores WHERE correo LIKE '%@celioh.demo' AND activo = 1 AND organizacion_id = ?", [$org]),
+    fn($x) => password_verify('Celioh2026!', $x['password_hash']));
+if ($demosAdmin) {
+    $agregar('admin_demo', 'error', 'Hay cuentas demo con su contraseña pública',
+        'Cualquiera que haya leído la documentación puede entrar como ' . implode(' o ', array_column($demosAdmin, 'correo'))
+        . '. En «Mi cuenta» cambia tu correo y contraseña, y da de baja las demás en Configuración → Administradores.');
 } else {
     $agregar('admin_demo', 'ok', 'Sin contraseñas de ejemplo', 'Ningún administrador usa la contraseña de la demo.');
 }

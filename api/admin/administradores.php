@@ -1,8 +1,11 @@
 <?php
 /**
- * Administradores del Hub de la empresa (todos tienen acceso completo).
- * GET              → { administradores: [ { id, nombre, correo, activo, bloqueado, ultimo_acceso_ms, yo } ] }
- * POST             { nombre, correo, password }                  → alta
+ * Cuentas del Hub de la empresa, con su rol: Administrador (todo) o RH (el día a día,
+ * sin configuración, administradores, sedes, respaldos ni auditoría).
+ * GET              → { administradores: [ { id, nombre, correo, rol, invitado, activo, bloqueado, ultimo_acceso_ms, yo } ] }
+ * POST             { nombre, correo, password, rol }             → alta. Si el correo ya tiene cuenta (en otra
+ *                  empresa), no se crea otra: se le da acceso a esta empresa con ese rol.
+ * DELETE ?id=N     → quita el acceso de una cuenta invitada (de otra empresa)
  * PUT  ?id=N       { nombre?, correo?, password?, activo?, desbloquear? }
  *                  Tu propia cuenta: para cambiar correo o contraseña manda también
  *                  password_actual; no puedes desactivarte a ti mismo.
@@ -11,10 +14,14 @@
  */
 require __DIR__ . '/../lib/bootstrap.php';
 
-$m = metodo('GET', 'POST', 'PUT');
+$m = metodo('GET', 'POST', 'PUT', 'DELETE');
 $admin = requerir_admin();
 $org = (int) $admin['organizacion_id'];
 $yo = (int) $admin['id'];
+// RH solo puede editar su propia cuenta («Mi cuenta»)
+if ($admin['rol'] !== 'admin' && !($m === 'PUT' && (int) ($_GET['id'] ?? 0) === $yo)) {
+    fallar('Solo un administrador puede ver y cambiar las cuentas del Hub.', 403, ['codigo' => 'sin_permiso']);
+}
 
 const PASSWORD_MIN = 8;
 
@@ -25,19 +32,51 @@ function admin_vista(array $a, int $yo): array
         'nombre' => $a['nombre'],
         'correo' => $a['correo'],
         'activo' => (bool) (int) $a['activo'],
+        'rol' => $a['rol_aqui'] ?? $a['rol'],
+        'rol_txt' => ROLES_ADMIN[$a['rol_aqui'] ?? $a['rol']] ?? '',
+        'invitado' => !empty($a['invitado']),
+        'empresa_propia' => $a['empresa_propia_nombre'] ?? null,
+        'dueno' => (bool) (int) ($a['superadmin'] ?? 0),
         'bloqueado' => minutos_bloqueado($a) > 0,
         'ultimo_acceso_ms' => !empty($a['ultimo_acceso']) ? ms_desde_utc($a['ultimo_acceso']) : null,
         'yo' => (int) $a['id'] === $yo,
     ];
 }
 
-function admin_de_org(int $id, int $org): array
+/** Cuenta de esta empresa (propia o invitada). Tu propia cuenta siempre se encuentra («Mi cuenta»). */
+function admin_de_org(int $id, int $org, int $yo = 0): array
 {
-    $a = fila('SELECT * FROM administradores WHERE id = ? AND organizacion_id = ?', [$id, $org]);
+    $a = fila(
+        'SELECT a.*, IF(a.organizacion_id = ?, a.rol, ae.rol) AS rol_aqui, (a.organizacion_id <> ?) AS invitado, o.nombre AS empresa_propia_nombre
+           FROM administradores a JOIN organizaciones o ON o.id = a.organizacion_id
+           LEFT JOIN administrador_empresas ae ON ae.administrador_id = a.id AND ae.organizacion_id = ?
+          WHERE a.id = ? AND (a.organizacion_id = ? OR ae.organizacion_id IS NOT NULL OR a.id = ?)',
+        [$org, $org, $org, $id, $org, $yo]
+    );
     if (!$a) {
         fallar('Administrador no encontrado.', 404);
     }
     return $a;
+}
+
+function rol_valido($v): string
+{
+    if (!isset(ROLES_ADMIN[$v])) {
+        fallar('Elige el rol: Administrador o RH.', 422, ['campo' => 'rol']);
+    }
+    return $v;
+}
+
+/** Siempre debe quedar al menos un administrador activo en la empresa. */
+function queda_otro_admin(int $org, int $sinId): bool
+{
+    return (bool) valor(
+        "SELECT 1 FROM administradores a WHERE a.activo = 1 AND a.id <> ? AND (
+            (a.organizacion_id = ? AND a.rol = 'admin')
+            OR EXISTS (SELECT 1 FROM administrador_empresas x WHERE x.administrador_id = a.id AND x.organizacion_id = ? AND x.rol = 'admin'))
+         LIMIT 1",
+        [$sinId, $org, $org]
+    );
 }
 
 function correo_valido(array $d): string
@@ -71,16 +110,20 @@ function correo_libre(string $correo, ?int $excepto = null): void
 /** Lo que se guarda en auditoría: nunca contraseñas ni hashes. */
 function admin_auditable(array $a): array
 {
-    return ['nombre' => $a['nombre'], 'correo' => $a['correo'], 'activo' => (int) $a['activo']];
+    return ['nombre' => $a['nombre'], 'correo' => $a['correo'], 'activo' => (int) $a['activo'], 'rol' => $a['rol_aqui'] ?? $a['rol']];
 }
 
 // ---------------------------------------------------------------------------
 if ($m === 'GET') {
     $lista = filas(
-        "SELECT a.*, (SELECT MAX(x.creado_en) FROM auditoria x
-                       WHERE x.organizacion_id = a.organizacion_id AND x.accion = 'admin.iniciar_sesion' AND x.actor_id = a.id) AS ultimo_acceso
-           FROM administradores a WHERE a.organizacion_id = ? ORDER BY a.activo DESC, a.nombre",
-        [$org]
+        "SELECT a.*, IF(a.organizacion_id = ?, a.rol, ae.rol) AS rol_aqui, (a.organizacion_id <> ?) AS invitado, o.nombre AS empresa_propia_nombre,
+                (SELECT MAX(x.creado_en) FROM auditoria x
+                  WHERE x.accion IN ('admin.iniciar_sesion', 'admin.entrar_empresa') AND x.actor_id = a.id) AS ultimo_acceso
+           FROM administradores a JOIN organizaciones o ON o.id = a.organizacion_id
+           LEFT JOIN administrador_empresas ae ON ae.administrador_id = a.id AND ae.organizacion_id = ?
+          WHERE a.organizacion_id = ? OR ae.organizacion_id IS NOT NULL
+          ORDER BY a.activo DESC, a.nombre",
+        [$org, $org, $org, $org]
     );
     responder(['administradores' => array_map(fn($a) => admin_vista($a, $yo), $lista)]);
 }
@@ -88,25 +131,78 @@ if ($m === 'GET') {
 // ---------------------------------------------------------------------------
 if ($m === 'POST') {
     $d = cuerpo_json();
-    $nombre = (string) texto($d, 'nombre', 120, true);
     $correo = correo_valido($d);
+    $rol = rol_valido($d['rol'] ?? 'admin');
+    $existe = fila('SELECT id, organizacion_id FROM administradores WHERE correo = ?', [$correo]);
+    if ($existe) {
+        // Ya tiene cuenta en otra empresa: se le da acceso a esta (entra con su misma contraseña)
+        if ((int) $existe['organizacion_id'] === $org || valor('SELECT 1 FROM administrador_empresas WHERE administrador_id = ? AND organizacion_id = ?', [$existe['id'], $org])) {
+            fallar('Esa cuenta ya tiene acceso a esta empresa.', 409, ['campo' => 'correo']);
+        }
+        q('INSERT INTO administrador_empresas (administrador_id, organizacion_id, rol, creado_por) VALUES (?, ?, ?, ?)', [$existe['id'], $org, $rol, $yo]);
+        $nuevo = admin_de_org((int) $existe['id'], $org);
+        auditar($org, 'admin', $yo, $admin['nombre'], 'administrador.dar_acceso', 'administrador', (int) $nuevo['id'], null, null, admin_auditable($nuevo));
+        responder(['administrador' => admin_vista($nuevo, $yo), 'ya_tenia_cuenta' => true], 201);
+    }
+    $nombre = (string) texto($d, 'nombre', 120, true);
     $password = password_valida($d);
-    correo_libre($correo);
-    q('INSERT INTO administradores (organizacion_id, correo, nombre, password_hash) VALUES (?, ?, ?, ?)',
-        [$org, $correo, $nombre, password_hash($password, PASSWORD_DEFAULT)]);
+    q('INSERT INTO administradores (organizacion_id, correo, nombre, rol, password_hash) VALUES (?, ?, ?, ?, ?)',
+        [$org, $correo, $nombre, $rol, password_hash($password, PASSWORD_DEFAULT)]);
     $nuevo = admin_de_org((int) db()->lastInsertId(), $org);
     auditar($org, 'admin', $yo, $admin['nombre'], 'administrador.crear', 'administrador', (int) $nuevo['id'], null, null, admin_auditable($nuevo));
     responder(['administrador' => admin_vista($nuevo, $yo)], 201);
 }
 
 // ---------------------------------------------------------------------------
+if ($m === 'DELETE') {
+    $id = (int) ($_GET['id'] ?? 0);
+    $a = admin_de_org($id, $org);
+    if (empty($a['invitado'])) {
+        fallar('Esta cuenta es de esta empresa: desactívala en lugar de quitarle el acceso.', 422);
+    }
+    if ($a['rol_aqui'] === 'admin' && !queda_otro_admin($org, $id)) {
+        fallar('Debe quedar al menos un administrador en la empresa.', 422);
+    }
+    q('DELETE FROM administrador_empresas WHERE administrador_id = ? AND organizacion_id = ?', [$id, $org]);
+    q("DELETE FROM sesiones WHERE tipo = 'admin' AND usuario_id = ? AND organizacion_id = ?", [$id, $org]);
+    auditar($org, 'admin', $yo, $admin['nombre'], 'administrador.quitar_acceso', 'administrador', $id, null, admin_auditable($a), null);
+    responder(['hecho' => true]);
+}
+
+// ---------------------------------------------------------------------------
 $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-$antes = admin_de_org($id, $org);
+$antes = admin_de_org($id, $org, $yo);
 $esYo = $id === $yo;
 $d = cuerpo_json();
 $set = [];
 $p = [];
 $passwordNueva = false;
+
+// Rol en esta empresa
+if (array_key_exists('rol', $d) && $d['rol'] !== $antes['rol_aqui']) {
+    $rolNuevo = rol_valido($d['rol']);
+    if ($esYo) {
+        fallar('No puedes cambiar tu propio rol; pídeselo a otro administrador.', 422, ['campo' => 'rol']);
+    }
+    if ($rolNuevo !== 'admin' && !queda_otro_admin($org, $id)) {
+        fallar('Debe quedar al menos un administrador en la empresa.', 422, ['campo' => 'rol']);
+    }
+    if (!empty($antes['invitado'])) {
+        q('UPDATE administrador_empresas SET rol = ? WHERE administrador_id = ? AND organizacion_id = ?', [$rolNuevo, $id, $org]);
+    } else {
+        q('UPDATE administradores SET rol = ? WHERE id = ?', [$rolNuevo, $id]);
+    }
+    auditar($org, 'admin', $yo, $admin['nombre'], 'administrador.cambiar_rol', 'administrador', $id, null,
+        ['rol' => $antes['rol_aqui']], ['rol' => $rolNuevo]);
+    unset($d['rol']);
+    if (!array_diff(array_keys($d), ['rol'])) {
+        responder(['administrador' => admin_vista(admin_de_org($id, $org) + ['ultimo_acceso' => null], $yo)]);
+    }
+}
+// Las cuentas invitadas se editan en su propia empresa (aquí solo su rol o quitarles el acceso)
+if (!empty($antes['invitado']) && !$esYo && array_intersect(array_keys($d), ['nombre', 'correo', 'password', 'activo', 'desbloquear'])) {
+    fallar('Esta cuenta es de ' . $antes['empresa_propia_nombre'] . '. Aquí solo puedes cambiar su rol o quitarle el acceso.', 422);
+}
 
 if (array_key_exists('nombre', $d)) {
     $set[] = 'nombre = ?';
@@ -140,6 +236,9 @@ if (array_key_exists('activo', $d)) {
     if ($esYo && !$activo) {
         fallar('No puedes desactivar tu propia cuenta.', 422);
     }
+    if (!$activo && $antes['rol_aqui'] === 'admin' && !queda_otro_admin($org, $id)) {
+        fallar('Debe quedar al menos un administrador en la empresa.', 422);
+    }
     $set[] = 'activo = ?';
     $p[] = $activo;
 }
@@ -151,7 +250,7 @@ if (!$set) {
 }
 $p[] = $id;
 q('UPDATE administradores SET ' . implode(', ', $set) . ' WHERE id = ?', $p);
-$despues = admin_de_org($id, $org);
+$despues = admin_de_org($id, $org, $yo);
 
 // Cerrar sesiones: contraseña cambiada o cuenta desactivada
 if ($passwordNueva !== false || !(int) $despues['activo']) {

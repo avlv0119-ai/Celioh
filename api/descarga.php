@@ -27,8 +27,14 @@ if (!preg_match('/^[ae]\d+$/', $quien) || !verificar_enlace($id, $tipo, (int) ($
     no_encontrado('El enlace venció o no es válido. Vuelve a abrirlo desde Celioh.', 403);
 }
 $quienId = (int) substr($quien, 1);
-$esAdminDe = fn($org) => $quien[0] === 'a'
-    && valor('SELECT 1 FROM administradores WHERE id = ? AND organizacion_id = ? AND activo = 1', [$quienId, $org]);
+// Un administrador (de esa empresa, invitado a ella o el dueño) puede abrir sus archivos
+$esAdminDe = function ($org) use ($quien, $quienId): bool {
+    if ($quien[0] !== 'a') {
+        return false;
+    }
+    $a = fila('SELECT id, organizacion_id, rol, superadmin FROM administradores WHERE id = ? AND activo = 1', [$quienId]);
+    return $a && rol_en_empresa($a, (int) $org) !== null;
+};
 
 if ($tipo === 'sol') {
     $r = fila('SELECT s.*, e.numero_empleado FROM solicitudes s JOIN empleados e ON e.id = s.empleado_id WHERE s.id = ?', [$id]);

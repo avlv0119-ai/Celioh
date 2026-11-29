@@ -9,16 +9,6 @@ require __DIR__ . '/../lib/bootstrap.php';
 
 $m = metodo('GET', 'POST', 'DELETE');
 
-function admin_publico(array $a): array
-{
-    return [
-        'id' => (int) $a['id'],
-        'nombre' => $a['nombre'],
-        'correo' => $a['correo'],
-        'organizacion' => ['nombre' => $a['org_nombre'], 'codigo' => $a['org_codigo'], 'zona_horaria' => $a['org_zona']],
-    ];
-}
-
 if ($m === 'GET') {
     responder(['admin' => admin_publico(requerir_admin())]);
 }

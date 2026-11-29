@@ -125,6 +125,8 @@ CREATE TABLE administradores (
   organizacion_id    INT UNSIGNED NOT NULL,
   correo             VARCHAR(190) NOT NULL,
   nombre             VARCHAR(120) NOT NULL,
+  rol                ENUM('admin','rh') NOT NULL DEFAULT 'admin',  -- en su empresa
+  superadmin         TINYINT(1) NOT NULL DEFAULT 0,               -- dueño: ve y administra todas las empresas
   password_hash      VARCHAR(255) NOT NULL,
   activo             TINYINT(1) NOT NULL DEFAULT 1,
   intentos_fallidos  TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -132,6 +134,19 @@ CREATE TABLE administradores (
   creado_en          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_admin_correo (correo),
   CONSTRAINT fk_admin_org FOREIGN KEY (organizacion_id) REFERENCES organizaciones(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Acceso de una cuenta a otras empresas (además de la suya), con su rol en cada una
+CREATE TABLE administrador_empresas (
+  administrador_id  INT UNSIGNED NOT NULL,
+  organizacion_id   INT UNSIGNED NOT NULL,
+  rol               ENUM('admin','rh') NOT NULL DEFAULT 'rh',
+  creado_por        INT UNSIGNED NULL,
+  creado_en         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (administrador_id, organizacion_id),
+  KEY ix_adm_emp_org (organizacion_id),
+  CONSTRAINT fk_adm_emp_admin FOREIGN KEY (administrador_id) REFERENCES administradores(id) ON DELETE CASCADE,
+  CONSTRAINT fk_adm_emp_org   FOREIGN KEY (organizacion_id) REFERENCES organizaciones(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
@@ -564,8 +579,9 @@ INSERT INTO empleados (id, organizacion_id, numero_empleado, nombre, departament
   (3, 1, '2001', 'Carla Treviño (DEMO)', 'Ventas',           'Oficina Centro (DEMO)', 'Ejecutiva de ventas', '2024-01-08', '$2y$10$fVtaRdBOvr8YqDAqjPQDB.z6jTnDT.NfVsMsqv0sQDJc4.ibnVAmG', 'sitio', 1, 1),
   (4, 1, '2002', 'Diego Salinas (DEMO)', 'Producción',       'Planta Apodaca (DEMO)', 'Operador',    '2021-05-20', '$2y$10$25GP30KW1vOt1BnXRDo8lOQb0U1mnrBo3cIyocEAPA/bBdDoj6AAO', 'sitio', 2, 2);
 
-INSERT INTO administradores (id, organizacion_id, correo, nombre, password_hash) VALUES
-  (1, 1, 'admin@celioh.demo', 'Administrador (DEMO)', '$2y$10$ns5XisrCWAtiRwxHMBRU4.ImXNpVMSAsMoZ6jF9a7omFcSYzgxwUq');
+INSERT INTO administradores (id, organizacion_id, correo, nombre, rol, superadmin, password_hash) VALUES
+  (1, 1, 'admin@celioh.demo', 'Administrador (DEMO)', 'admin', 1, '$2y$10$ns5XisrCWAtiRwxHMBRU4.ImXNpVMSAsMoZ6jF9a7omFcSYzgxwUq'),
+  (2, 1, 'rh@celioh.demo',    'Recursos Humanos (DEMO)', 'rh', 0, '$2y$10$ns5XisrCWAtiRwxHMBRU4.ImXNpVMSAsMoZ6jF9a7omFcSYzgxwUq');
 
 INSERT INTO configuracion (organizacion_id, clave, valor) VALUES
   (1, 'corte_dia', '4'),                 -- 1 = lunes … 7 = domingo (4 = jueves)
