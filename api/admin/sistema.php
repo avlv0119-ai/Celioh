@@ -55,13 +55,13 @@ $agregar = function (string $clave, string $estado, string $titulo, string $deta
 // Cron
 $cron = (int) ($conf['cron_ultimo'] ?? 0);
 if (!$cron) {
-    $agregar('cron', 'error', 'El cron no está configurado',
-        'Sin el cron no llegan a su hora los recordatorios del corte ni los flujos de avisos, y no se respalda la base. En Hostinger → Avanzado → Cron Jobs, programa cada 15 minutos: php …/Celioh/api/cron/recordatorio_corte.php');
+    $agregar('cron', 'error', 'El cron no ha corrido nunca',
+        'Sin el cron no llegan a su hora los recordatorios del corte ni los flujos de avisos, y no se respalda la base. Abajo, en «Cómo configurar el cron», está el comando exacto para tu servidor.');
 } elseif (time() - $cron > 3600) {
     $agregar('cron', 'aviso', 'El cron no ha corrido en ' . round((time() - $cron) / 3600) . ' horas',
         'Revisa en Hostinger → Cron Jobs que siga activo (debe correr cada 15 minutos).');
 } else {
-    $agregar('cron', 'ok', 'El cron está funcionando', 'Corrió hace ' . max(1, round((time() - $cron) / 60)) . ' min.');
+    $agregar('cron', 'ok', 'El cron está funcionando', 'Corrió hace ' . max(1, round((time() - $cron) / 60)) . ' min (' . ($conf['cron_via'] ?? 'comando') . ').');
 }
 
 // Respaldos
@@ -104,4 +104,21 @@ if ((string) cfg('secreto', '') === '') {
         'Los enlaces de descarga funcionan, pero conviene una clave propia: agrega \'secreto\' => \'(40 letras y números al azar)\' en api/config.php.');
 }
 
-responder(['revisiones' => $rev, 'respaldos' => $ult !== null ? $resp : [], 'puede_descargar' => $unaEmpresa]);
+// Cómo configurar el cron en este servidor (rutas reales)
+$archivoCron = realpath(__DIR__ . '/../cron/recordatorio_corte.php') ?: '';
+$cronInfo = [
+    'archivo' => $archivoCron,
+    'comando' => '/usr/bin/php ' . $archivoCron,
+    'url' => api_base() . '/cron_web.php?clave=' . clave_cron(),
+    'php_sitio' => PHP_VERSION,
+    'ultimo_ms' => $cron ? $cron * 1000 : null,
+    'via' => $conf['cron_via'] ?? null,
+];
+$cronInfo['comando_url'] = 'wget -q -O /dev/null "' . $cronInfo['url'] . '"';
+// Hostinger tiene un PHP por versión en /opt/alt/phpXY: el mismo que usa el sitio
+$alt = '/opt/alt/php' . PHP_MAJOR_VERSION . PHP_MINOR_VERSION . '/usr/bin/php';
+if (@is_file($alt)) {
+    $cronInfo['comando'] = $alt . ' ' . $archivoCron;
+}
+
+responder(['revisiones' => $rev, 'respaldos' => $ult !== null ? $resp : [], 'puede_descargar' => $unaEmpresa, 'cron' => $cronInfo]);

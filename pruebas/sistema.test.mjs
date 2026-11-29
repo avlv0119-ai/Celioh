@@ -62,3 +62,20 @@ test('el respaldo se puede restaurar en una base vacía', () => {
   execFileSync('mysql', ['-uroot', '-e', 'DROP DATABASE celioh_restaurar']);
   assert.ok(Number(n) >= 4);
 });
+
+test('cron por URL: con la clave corre y deja su latido; sin clave no', async () => {
+  const r = await llamar('admin/sistema.php', { token: admin });
+  assert.match(r.datos.cron.comando, /php .*api\/cron\/recordatorio_corte\.php$/);
+  assert.match(r.datos.cron.comando_url, /^wget -q -O \/dev\/null "http.*cron_web\.php\?clave=[0-9a-f]{32}"$/);
+  const mala = await fetch(r.datos.cron.url.replace(/clave=[0-9a-f]+/, 'clave=000'));
+  assert.equal(mala.status, 403);
+  const antes = Date.now();
+  const ok = await fetch(r.datos.cron.url);
+  assert.equal(ok.status, 200);
+  assert.match(await ok.text(), /Cron de Celioh\. ejecutado/);
+  const d = await llamar('admin/sistema.php', { token: admin });
+  assert.ok(d.datos.cron.ultimo_ms >= antes - 2000);
+  assert.match(d.datos.cron.via, /^url · PHP 8/);
+  const cron = d.datos.revisiones.find((x) => x.clave === 'cron');
+  assert.equal(cron.estado, 'ok');
+});

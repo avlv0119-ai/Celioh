@@ -188,6 +188,14 @@ El día del corte (por defecto jueves), desde la hora del recordatorio (16:00) y
    Usa la ruta real de tu carpeta. En el Administrador de archivos, entra a `api/cron/` y copia la ruta que aparece arriba; empieza con `/home/u…`.
 4. Guarda. El script calcula la hora en la zona de cada empresa, así que no importa la zona horaria del servidor de Hostinger.
 
+**El comando exacto para tu servidor** (con tu ruta real) aparece en **Hub → Configuración → Salud del sistema → Cómo configurar el cron**, con botón para copiar.
+
+**Si el cron no corre** (la Salud del sistema sigue diciendo que nunca ha corrido): muchas veces el cron de Hostinger usa una versión de PHP más vieja que la del sitio. Usa la **opción 2** que muestra el Hub, el cron por dirección web, que usa el mismo PHP que tu sitio:
+```
+wget -q -O /dev/null "https://tu-sitio/api/cron_web.php?clave=…"
+```
+La clave sale del servidor (no la compartas). El botón **Correr el cron ahora** del Hub la prueba al momento.
+
 Para probarlo por SSH sin esperar al jueves:
 ```bash
 php ~/domains/tu-dominio.com/public_html/api/cron/recordatorio_corte.php --simular --forzar

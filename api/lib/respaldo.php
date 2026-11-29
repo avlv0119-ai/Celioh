@@ -94,9 +94,16 @@ function respaldo_si_toca(): ?array
 }
 
 /** Marca que el cron corrió (lo revisa la pantalla de salud del sistema). */
-function latido_cron(): void
+function latido_cron(string $via = 'comando'): void
 {
     foreach (filas('SELECT id FROM organizaciones WHERE activo = 1') as $o) {
         guardar_config((int) $o['id'], 'cron_ultimo', (string) time());
+        guardar_config((int) $o['id'], 'cron_via', $via . ' · PHP ' . PHP_VERSION);
     }
+}
+
+/** Clave del cron por URL (se deriva de la clave del servidor; no se guarda en ningún lado). */
+function clave_cron(): string
+{
+    return substr(hash_hmac('sha256', 'celioh-cron-web', clave_servidor()), 0, 32);
 }

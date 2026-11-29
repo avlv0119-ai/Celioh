@@ -15,13 +15,19 @@
  *            --empresa=demo  solo una empresa
  *            --simular       no envía, solo muestra a quién le tocaría
  */
-if (PHP_SAPI !== 'cli') {
+if (PHP_SAPI !== 'cli' && !defined('CELIOH_CRON_WEB')) {
     http_response_code(403);
-    exit('Solo desde la línea de comandos.');
+    exit('Solo desde la línea de comandos (o desde api/cron_web.php con su clave).');
+}
+// El cron de Hostinger a veces usa una versión de PHP más vieja que la del sitio
+if (PHP_VERSION_ID < 80100) {
+    echo 'Celioh necesita PHP 8.1 o mayor y este cron usa PHP ' . PHP_VERSION . ".\n"
+        . "Usa la ruta del PHP nuevo (por ejemplo /opt/alt/php82/usr/bin/php) o el cron por URL que muestra el Hub en Configuración → Salud del sistema.\n";
+    exit(1);
 }
 
-require __DIR__ . '/../lib/bootstrap.php';
-require __DIR__ . '/../lib/webpush.php';
+require_once __DIR__ . '/../lib/bootstrap.php';
+require_once __DIR__ . '/../lib/webpush.php';
 require_once __DIR__ . '/../lib/flujos.php';
 
 require_once __DIR__ . '/../lib/respaldo.php';
@@ -29,7 +35,7 @@ require_once __DIR__ . '/../lib/respaldo.php';
 // Este mismo cron marca que está vivo, respalda la base una vez al día
 // y ejecuta los flujos automáticos de avisos
 try {
-    latido_cron();
+    latido_cron(defined('CELIOH_CRON_WEB') ? 'url' : 'comando');
     if ($r = respaldo_si_toca()) {
         echo '[' . gmdate('Y-m-d H:i:s') . " UTC] Respaldo: {$r['nombre']} (" . round($r['bytes'] / 1024) . " KB).\n";
     }
@@ -43,7 +49,7 @@ try {
     fwrite(STDERR, 'Flujos: ' . $e->getMessage() . "\n");
 }
 
-$opts = getopt('', ['forzar', 'empresa:', 'simular']);
+$opts = PHP_SAPI === 'cli' ? (getopt('', ['forzar', 'empresa:', 'simular']) ?: []) : [];
 $forzar = isset($opts['forzar']);
 $simular = isset($opts['simular']);
 
@@ -55,6 +61,9 @@ $log = fn(string $m) => print('[' . gmdate('Y-m-d H:i:s') . " UTC] {$m}\n");
 
 if (!$simular && !wp_configurado()) {
     $log('Web Push no está configurado: genera las llaves con tools/generar_vapid.php.');
+    if (defined('CELIOH_CRON_WEB')) {
+        return;
+    }
     exit(1);
 }
 

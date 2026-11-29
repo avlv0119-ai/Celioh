@@ -701,3 +701,20 @@ html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-siz
 .vista--gafete .ayuda .ico { flex: none; margin-top: 2px; }
 .gafete-boton { cursor: pointer; }
 .gafete-acciones { max-width: 340px; margin: 0 auto var(--s-2); width: 100%; }
+/* Documento de la solicitud: tomar foto con la cámara de la app o elegir archivo */
+.doc-sol { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-2); }
+.doc-sol__botones { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.doc-sol__botones[hidden] { display: none; }
+.doc-sol__elegir { position: relative; overflow: hidden; cursor: pointer; }
+.doc-sol__elegir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.doc-sol__elegir:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.doc-sol__vista { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2); border: 1px solid var(--border); border-radius: var(--r-btn); background: var(--surface); }
+.doc-sol__vista[hidden] { display: none; }
+.doc-sol__vista img { width: 72px; height: 96px; object-fit: cover; border-radius: 8px; }
+.doc-sol__pdf { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 700; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.doc-sol__vista .btn { margin-left: auto; }
+.selfie--doc .selfie__marco { width: min(80vw, 320px); aspect-ratio: 3 / 4; border-radius: var(--r-card); }
+.selfie--doc .selfie__video { transform: none; }
+.selfie--doc .selfie__guia { inset: 6%; border-radius: 10px; }
+.form-sol__fechas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.form-sol__fechas .campo__input { width: 100%; min-width: 0; padding: 0 var(--s-3); font-size: var(--fs-md); }

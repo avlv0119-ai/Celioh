@@ -12,6 +12,6 @@ require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/respaldo.php';
 
 $opts = getopt('', ['ahora']);
-latido_cron();
+latido_cron('comando');
 $r = isset($opts['ahora']) ? crear_respaldo() : respaldo_si_toca();
 echo $r ? "Respaldo: {$r['nombre']} (" . round($r['bytes'] / 1024) . " KB)\n" : "El último respaldo tiene menos de un día.\n";

@@ -660,3 +660,9 @@ code { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 6px;
 @media (max-width: 900px) { .gafete-vista { grid-template-columns: 1fr; } .gafete-vista__cartas { overflow-x: auto; } }
 @media (max-width: 560px) { .gafete-ficha { grid-template-columns: 1fr; } }
 .ficha__seccion [data-ver-gafete] { align-self: flex-start; justify-self: start; width: auto; }
+.cron-guia { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-sm); background: var(--surface-soft); border: 1px solid var(--border); margin-bottom: var(--s-4); }
+.cron-guia__pasos { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.cron-guia__op { margin: var(--s-2) 0 0; font-size: var(--fs-sm); }
+.cron-guia__cmd { display: flex; align-items: center; gap: var(--s-2); }
+.cron-guia__cmd code, .cron-guia__pasos code { flex: 1; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: 8px; background: var(--ink); color: var(--cloud); font: 500 var(--fs-xs)/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.cron-guia__pasos code { padding: 1px 6px; }

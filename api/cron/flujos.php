@@ -30,7 +30,7 @@ if (isset($opts['empresa'])) {
 }
 if (!$ahora) {
     try {
-        latido_cron();
+        latido_cron('comando');
         if ($r = respaldo_si_toca()) {
             echo '[' . gmdate('Y-m-d H:i:s') . " UTC] Respaldo: {$r['nombre']}\n";
         }

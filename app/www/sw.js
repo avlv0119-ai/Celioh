@@ -6,7 +6,7 @@
  *
  * Al publicar cambios, sube VERSION para que los teléfonos descarguen la app nueva.
  */
-const VERSION = 'celioh-1.6.1';
+const VERSION = 'celioh-1.6.2';
 importScripts('config.js');
 
 const ARCHIVOS = [

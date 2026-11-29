@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { kvGet, kvSet } from './db.js';
 import { icono } from './iconos.js';
 import { esc, abrirHoja, cerrarHoja, aviso, fmtRelativo } from './ui.js';
+import { tomarFotoDocumento, blobDeDataUrl } from './selfie.js';
 
 export const TIPOS_SOL = {
   vacaciones: { txt: 'Vacaciones', icono: 'tree-palm', ayuda: 'Días de descanso pagados', clase: 'sol' },
@@ -169,8 +170,16 @@ export function nuevaSolicitud(ctx, tipoInicial = null) {
         <input class="campo__input" type="time" name="hora" value="${tipoInicial === 'checada' ? '09:00' : '15:00'}"></label>` : ''}
       <p class="ayuda" data-calculo aria-live="polite"></p>
       ${['incapacidad', 'justificante', 'permiso'].includes(tipoInicial) ? `
-      <label class="subir-doc"><input type="file" name="archivo" accept="image/*,application/pdf" ${tipoInicial === 'incapacidad' ? 'capture="environment"' : ''}>
-        ${icono('camera', { tam: 22 })}<span data-archivo-txt>${tipoInicial === 'incapacidad' ? 'Toma foto de tu incapacidad' : 'Adjunta un comprobante (opcional)'}</span></label>` : ''}
+      <div class="doc-sol" data-doc>
+        <p class="campo__etiqueta">${tipoInicial === 'incapacidad' ? 'Foto de tu incapacidad' : 'Comprobante (opcional)'}</p>
+        <div class="doc-sol__vista" data-doc-vista hidden></div>
+        <div class="doc-sol__botones" data-doc-botones>
+          <button type="button" class="btn btn--secundario" data-doc-camara>${icono('camera', { tam: 20 })}<span>Tomar foto</span></button>
+          <label class="btn btn--terciario doc-sol__elegir">${icono('upload', { tam: 20 })}<span>Elegir archivo</span>
+            <input type="file" name="archivo" accept="image/*,application/pdf"></label>
+        </div>
+        <div data-doc-camara-caja></div>
+      </div>` : ''}
       <label class="campo"><span class="campo__etiqueta">${tipoInicial === 'vacaciones' ? 'Mensaje para RH (opcional)' : tipoInicial === 'incapacidad' ? 'Comentario (opcional)' : 'Cuéntale a RH qué pasó'}</span>
         <textarea class="campo__input" name="motivo" rows="2" maxlength="500"></textarea></label>
       <p class="campo__error" role="alert"></p>
@@ -181,6 +190,29 @@ export function nuevaSolicitud(ctx, tipoInicial = null) {
     </form>`, { etiqueta: t.txt });
   const form = h.el.querySelector('form');
   const calculo = form.querySelector('[data-calculo]');
+  let documento = null; // { blob, nombre, vista }
+  const caja = form.querySelector('[data-doc]');
+  const mostrarDoc = () => {
+    if (!caja) return;
+    const vista = caja.querySelector('[data-doc-vista]');
+    vista.hidden = !documento;
+    vista.innerHTML = documento ? `${documento.vista ? `<img src="${documento.vista}" alt="Vista previa del documento">` : `<span class="doc-sol__pdf">${icono('file-text', { tam: 28 })}${esc(documento.nombre)}</span>`}
+      <button type="button" class="btn btn--terciario btn--chico" data-doc-quitar>${icono('x', { tam: 16 })}Quitar</button>` : '';
+    caja.querySelector('[data-doc-botones] [data-doc-camara] span').textContent = documento ? 'Tomar otra' : 'Tomar foto';
+    if (documento) error.textContent = '';
+  };
+  if (caja) {
+    caja.querySelector('[data-doc-camara]').addEventListener('click', async () => {
+      const botones = caja.querySelector('[data-doc-botones]');
+      botones.hidden = true;
+      const r = await tomarFotoDocumento(caja.querySelector('[data-doc-camara-caja]'));
+      botones.hidden = false;
+      if (r && r.foto) { documento = { blob: blobDeDataUrl(r.foto), nombre: 'incapacidad.jpg', vista: r.foto }; mostrarDoc(); }
+    });
+    caja.addEventListener('click', (e) => {
+      if (e.target.closest('[data-doc-quitar]')) { documento = null; form.archivo.value = ''; mostrarDoc(); }
+    });
+  }
   const error = form.querySelector('.campo__error');
   let consulta = 0;
 
@@ -194,7 +226,9 @@ export function nuevaSolicitud(ctx, tipoInicial = null) {
       const r = await api(`empleado/solicitudes.php?calcular=1&fecha_inicio=${ini}&fecha_fin=${form.fecha_fin.value || ini}`);
       if (n !== consulta) return;
       const fest = r.festivos.length ? ` (${r.festivos.map((x) => x.nombre).join(', ')} no cuenta)` : '';
-      calculo.textContent = tipoInicial === 'incapacidad' ? `Son ${dias(r.naturales)} naturales.` : `Son ${dias(r.dias)} laborables${fest}.`;
+      calculo.textContent = tipoInicial === 'incapacidad'
+        ? (r.naturales === 1 ? 'Es 1 día natural.' : `Son ${r.naturales} días naturales.`)
+        : (r.dias === 1 ? `Es 1 día laborable${fest}.` : `Son ${r.dias} días laborables${fest}.`);
       if (tipoInicial === 'vacaciones' && v && r.dias > v.disponible) calculo.textContent += ` Solo tienes ${dias(v.disponible)}.`;
     } catch { calculo.textContent = ''; }
   };
@@ -208,7 +242,10 @@ export function nuevaSolicitud(ctx, tipoInicial = null) {
     }
     if (e.target.name === 'archivo') {
       const a = e.target.files[0];
-      form.querySelector('[data-archivo-txt]').textContent = a ? `✓ ${a.name}` : 'Adjunta un comprobante';
+      if (a) {
+        documento = { blob: a, nombre: a.name, vista: a.type.startsWith('image/') ? URL.createObjectURL(a) : null };
+        mostrarDoc();
+      }
     }
   });
   form.addEventListener('submit', async (e) => {
@@ -223,10 +260,14 @@ export function nuevaSolicitud(ctx, tipoInicial = null) {
     if (form.subtipo) fd.set('subtipo', form.subtipo.value);
     if (form.hora && (tipoInicial === 'checada' || horas)) fd.set('hora', form.hora.value);
     fd.set('motivo', form.motivo.value.trim());
-    const archivo = form.archivo && form.archivo.files[0];
-    if (archivo) {
-      if (archivo.size > 8 * 1024 * 1024) { error.textContent = 'El archivo pesa más de 8 MB.'; return; }
-      fd.set('archivo', archivo.type.startsWith('image/') ? await achicar(archivo) : archivo, archivo.name);
+    if (tipoInicial === 'incapacidad' && !documento) {
+      error.textContent = 'Toma una foto de tu incapacidad (o elige el archivo).';
+      return;
+    }
+    if (documento) {
+      const a = documento.blob;
+      if (a.size > 8 * 1024 * 1024 && !(a.type || '').startsWith('image/')) { error.textContent = 'El archivo pesa más de 8 MB.'; return; }
+      fd.set('archivo', (a.type || '').startsWith('image/') ? await achicar(a) : a, documento.nombre.replace(/\.[a-z]+$/i, '') + ((a.type || '').startsWith('image/') ? '.jpg' : '.pdf'));
     }
     boton.disabled = true;
     boton.innerHTML = `${icono('loader', { tam: 20, clase: 'spin' })}<span>Enviando…</span>`;
