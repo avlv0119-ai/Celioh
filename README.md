@@ -99,6 +99,7 @@ Necesitas un plan de Hostinger con PHP 8.1 o mayor, MySQL y SSL (incluidos en lo
 > - `004_flujos_animaciones.sql`: flujos automáticos de avisos y animación al abrir un aviso.
 > - `005_solicitudes_encuestas.sql`: solicitudes (vacaciones, permisos, incapacidades, justificantes, checadas olvidadas), encuestas y NOM-035, selfie al checar y ubicación falsa.
 > - `006_gafete.sql`: gafete virtual (foto, tipo de sangre y contacto de emergencia).
+> - `007_roles_empresas.sql`: roles (Administrador / RH), dueño de la plataforma y acceso a varias empresas. Deja como **dueño** a la primera cuenta de administrador que se creó.
 >
 > Si importas `schema.sql` por primera vez, no hace falta ninguna.
 
@@ -344,7 +345,7 @@ Primero vuelve a cargar la base desde `api/schema.sql`. Después corre:
 ```bash
 CELIOH_API=http://127.0.0.1:8090/api CELIOH_CONFIG=$PWD/api/config.php node --test --test-concurrency=1 "pruebas/*.test.mjs"
 ```
-Son 87 pruebas de la API. Cubren:
+Son 94 pruebas de la API. Cubren:
 - Login y bloqueo de cuentas.
 - Idempotencia por UUID.
 - Geocerca.
@@ -548,6 +549,28 @@ Por persona y periodo (por defecto, el último corte cerrado): días programados
 
 ### Salud del sistema (Hub → Configuración, y aviso en Inicio)
 Revisa que el cron corra, que haya respaldos recientes, que nadie use la contraseña de la demo, que no queden colaboradores DEMO, que las notificaciones y la clave `secreto` estén configuradas.
+
+### Roles y varias empresas
+Cada cuenta del Hub tiene un **rol** en cada empresa:
+
+| | Administrador | Recursos Humanos (RH) |
+|---|---|---|
+| Inicio, asistencia y correcciones de checadas | ✅ | ✅ |
+| Solicitudes, saldos de vacaciones y prenómina | ✅ | ✅ |
+| Colaboradores (ficha, importar, gafete) y horarios | ✅ | ✅ |
+| Avisos, flujos, encuestas y recibos de nómina | ✅ | ✅ |
+| Sedes | ✅ crear y cambiar | solo ver |
+| Configuración de la empresa (corte, políticas, código) | ✅ | ❌ |
+| Cuentas del Hub (dar de alta, roles) | ✅ | ❌ (solo «Mi cuenta») |
+| Salud del sistema, respaldos y auditoría | ✅ | ❌ |
+
+Los permisos se revisan en el servidor (no basta con esconder el menú). Siempre debe quedar al menos un administrador en cada empresa, y nadie puede cambiar su propio rol.
+
+**Varias empresas:** una misma cuenta (mismo correo y contraseña) puede tener acceso a varias empresas, con un rol distinto en cada una. Para dar acceso, en **Configuración → Administradores** de esa empresa da de alta su correo: si ya tiene cuenta en otra empresa, no se crea otra, solo se le da acceso. Quien tiene varias ve el **selector de empresa** en el encabezado y la página **Mis empresas**.
+
+**Dueño de la plataforma:** ve todas las empresas, entra a cualquiera como administrador, crea empresas nuevas (**Mis empresas → Nueva empresa**, con su primer administrador) y puede dar este acceso a otra cuenta (**Dueños**). La migración 007 deja como dueño a la primera cuenta que se creó.
+
+**Mis empresas:** cómo va cada empresa hoy (checaron, trabajando, en comida, por revisar, solicitudes) y las **checadas de todas las empresas juntas**, con filtros por fecha, empresa y persona, y exportación a Excel.
 
 ### Empresa y administradores
 - **Código de empresa** (Configuración → Empresa): es lo que tus colaboradores escriben al iniciar sesión.

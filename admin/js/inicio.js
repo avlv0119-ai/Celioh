@@ -1,7 +1,7 @@
 // Hub › Inicio: indicadores reales de la semana y foto del día.
 
 import { api, esc, icono, sesion, fmtHoraSeg, fmtFechaLarga, fmtHora, fmtHoras, fmtNum, fmtRelativo, fmtDiaCorto, fmtDiaMes, fechaLocal, sumarDias, iniciales, estadosChecada, badge, TIPOS, cargando, errorEstado, ZONA } from './comun.js';
-import { catalogos, ir, actualizarInsignia, actualizarCorte } from './hub.js';
+import { catalogos, ir, actualizarInsignia, actualizarCorte, esAdmin } from './hub.js';
 import { graficaColumnas, barraSegmentada, tablaDatos } from './graficas.js';
 import { avisoSalud } from './sistema.js';
 
@@ -44,7 +44,7 @@ export async function montar(cont, params) {
     <div class="bento" data-bento>${cargando('Calculando indicadores…')}</div>`;
 
   const bento = cont.querySelector('[data-bento]');
-  avisoSalud(cont.querySelector('[data-salud]'));
+  if (esAdmin()) avisoSalud(cont.querySelector('[data-salud]'));
   api('admin/solicitudes.php?estado=pendiente').then((r) => {
     const n = r.conteos.pendiente;
     if (!n) return;

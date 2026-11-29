@@ -3,7 +3,9 @@
 import { api, sesion, guardarSesion, borrarSesion, esc, icono, iniciales, aviso, fmtFechaLarga, fmtHora } from './comun.js';
 import { abrirMiCuenta } from './cuentas.js';
 
+// solo: 'admin' = RH no la ve (el servidor también se lo impide); varias: solo si tiene varias empresas o es dueño
 const RUTAS = {
+  empresas: { titulo: 'Mis empresas', icono: 'edificio', modulo: './empresas.js', varias: true },
   inicio: { titulo: 'Inicio', icono: 'house', modulo: './inicio.js' },
   asistencia: { titulo: 'Asistencia', icono: 'clock', modulo: './asistencia.js' },
   solicitudes: { titulo: 'Solicitudes', icono: 'inbox', modulo: './solicitudes.js' },
@@ -14,9 +16,20 @@ const RUTAS = {
   horarios: { titulo: 'Horarios', icono: 'calendar-clock', modulo: './horarios.js' },
   sedes: { titulo: 'Sedes', icono: 'map-pin', modulo: './sedes.js' },
   nomina: { titulo: 'Recibos de nómina', icono: 'receipt', modulo: './nomina.js' },
-  configuracion: { titulo: 'Configuración', icono: 'settings', modulo: './configuracion.js' },
-  auditoria: { titulo: 'Auditoría', icono: 'scroll-text', modulo: './auditoria.js' },
+  configuracion: { titulo: 'Configuración', icono: 'settings', modulo: './configuracion.js', solo: 'admin' },
+  auditoria: { titulo: 'Auditoría', icono: 'scroll-text', modulo: './auditoria.js', solo: 'admin' },
 };
+
+/** ¿Esta cuenta (en la empresa actual) puede ver la ruta? */
+export function puedeVer(id) {
+  const r = RUTAS[id];
+  const a = sesion() && sesion().admin;
+  if (!r || !a) return false;
+  if (r.solo === 'admin' && a.rol !== 'admin') return false;
+  if (r.varias && !(a.superadmin || (a.empresas || []).length > 1)) return false;
+  return true;
+}
+export const esAdmin = () => !!(sesion() && sesion().admin.rol === 'admin');
 
 const raiz = document.getElementById('hub');
 let LOGO = '';
@@ -41,7 +54,7 @@ export function ir(ruta, params = {}) {
 
 export function leerRuta() {
   const [ruta, q] = location.hash.replace(/^#\/?/, '').split('?');
-  return { ruta: RUTAS[ruta] ? ruta : 'inicio', params: Object.fromEntries(new URLSearchParams(q || '')) };
+  return { ruta: RUTAS[ruta] && puedeVer(ruta) ? ruta : 'inicio', params: Object.fromEntries(new URLSearchParams(q || '')) };
 }
 
 export function actualizarInsignia(n) {
@@ -64,7 +77,8 @@ async function iniciar() {
   self.addEventListener('hub:sesion-vencida', () => mostrarLogin('Tu sesión venció. Vuelve a iniciar sesión.'));
   if (!sesion()) return mostrarLogin();
   try {
-    await api('admin/sesion.php');
+    const r = await api('admin/sesion.php');
+    guardarSesion({ ...sesion(), admin: r.admin }); // rol y empresas al día
     await montarMarco();
   } catch (e) {
     if (e.status === 401) mostrarLogin();
@@ -120,7 +134,7 @@ async function montarMarco() {
       <aside class="lateral" id="lateral" aria-label="Menú principal">
         <div class="lateral__logo"><span class="logo" role="img" aria-label="Celioh.">${LOGO}</span><span class="lateral__hub">Hub</span></div>
         <nav class="lateral__nav">
-          ${Object.entries(RUTAS).map(([id, r]) => `
+          ${Object.entries(RUTAS).filter(([id]) => puedeVer(id)).map(([id, r]) => `
             <a href="#/${id}" class="lateral__item" data-ruta="${id}">
               ${icono(r.icono, { tam: 22 })}<span>${r.titulo}</span>
               ${['asistencia', 'solicitudes'].includes(id) ? `<span class="insignia" data-insignia="${id}" hidden></span>` : ''}
@@ -135,7 +149,18 @@ async function montarMarco() {
       <div class="principal">
         <header class="barra">
           <button type="button" class="btn-icono barra__menu" aria-label="Abrir menú" aria-controls="lateral" aria-expanded="false" data-menu>${icono('menu', { tam: 22 })}</button>
-          <div class="barra__empresa">${icono('edificio', { tam: 20 })}<span>${esc(a.organizacion.nombre)}</span></div>
+          ${(a.empresas || []).length > 1 ? `
+          <div class="selector-empresa">
+            <button type="button" class="barra__empresa barra__empresa--boton" aria-haspopup="menu" aria-expanded="false" data-empresas>
+              ${icono('edificio', { tam: 20 })}<span>${esc(a.organizacion.nombre)}</span>${icono('chevron-down', { tam: 16 })}</button>
+            <div class="selector-empresa__lista" role="menu" hidden>
+              <p class="selector-empresa__titulo">Cambiar de empresa</p>
+              ${a.empresas.map((e) => `<button type="button" role="menuitemradio" aria-checked="${e.id === a.organizacion.id}" data-empresa="${e.id}" ${e.activa ? '' : 'disabled'}>
+                <span><strong>${esc(e.nombre)}</strong><small>${e.rol === 'admin' ? 'Administrador' : 'Recursos Humanos'}${e.activa ? '' : ' · desactivada'}</small></span>
+                ${e.id === a.organizacion.id ? icono('check', { tam: 18 }) : ''}</button>`).join('')}
+              <a href="#/empresas" role="menuitem" class="selector-empresa__todas">${icono('chart-column', { tam: 18 })}Ver todas</a>
+            </div>
+          </div>` : `<div class="barra__empresa">${icono('edificio', { tam: 20 })}<span>${esc(a.organizacion.nombre)}</span></div>`}
           <form class="barra__buscar" role="search" data-buscar>
             <label class="sr-only" for="buscar">Buscar colaborador</label>
             ${icono('search', { tam: 18 })}
@@ -149,7 +174,8 @@ async function montarMarco() {
               <span class="avatar">${esc(iniciales(a.nombre))}</span>${icono('chevron-down', { tam: 18 })}
             </button>
             <div class="perfil-menu__lista" role="menu" hidden>
-              <div class="perfil-menu__quien"><strong>${esc(a.nombre)}</strong><span>${esc(a.correo)}</span></div>
+              <div class="perfil-menu__quien"><strong>${esc(a.nombre)}</strong><span>${esc(a.correo)}</span>
+                <span class="badge badge--${a.rol === 'admin' ? 'cel' : 'lav'}">${a.superadmin ? 'Dueño · ' : ''}${esc(a.rol_txt || 'Administrador')}</span></div>
               <button type="button" role="menuitem" data-menu-cuenta>${icono('user', { tam: 18 })}Mi cuenta</button>
               <button type="button" role="menuitem" data-salir>${icono('log-out', { tam: 18 })}Cerrar sesión</button>
             </div>
@@ -175,8 +201,37 @@ async function montarMarco() {
   import('./solicitudes.js').then((m) => m.actualizarInsigniaSolicitudes());
 }
 
+/** Vuelve a dibujar el menú y el encabezado (p. ej. después de crear una empresa). */
+export const refrescarMarco = () => montarMarco();
+
+/** Cambia la empresa en la que trabaja el Hub (la sesión pasa a esa empresa). */
+export async function cambiarEmpresa(id, ruta = 'inicio') {
+  const r = await api('admin/empresas.php', { metodo: 'POST', cuerpo: { accion: 'entrar', organizacion_id: id } });
+  guardarSesion({ ...sesion(), admin: r.admin });
+  location.hash = `#/${puedeVer(ruta) ? ruta : 'inicio'}`;
+  await montarMarco();
+  aviso(`Ahora estás en ${r.admin.organizacion.nombre} (${r.admin.rol_txt}).`, 'info');
+}
+
 function alClicMarco(e) {
   const t = e.target;
+  const selector = raiz.querySelector('.selector-empresa__lista');
+  if (t.closest('[data-empresas]')) {
+    const abrir = selector.hidden;
+    selector.hidden = !abrir;
+    t.closest('[data-empresas]').setAttribute('aria-expanded', String(abrir));
+    return;
+  }
+  const emp = t.closest('[data-empresa]');
+  if (emp) {
+    selector.hidden = true;
+    if (Number(emp.dataset.empresa) !== sesion().admin.organizacion.id) {
+      cambiarEmpresa(Number(emp.dataset.empresa), leerRuta().ruta).catch((ex) => aviso(ex.message, 'error'));
+    }
+    return;
+  }
+  if (selector && !selector.hidden && !t.closest('.selector-empresa')) selector.hidden = true;
+  if (t.closest('.selector-empresa__todas') && selector) selector.hidden = true;
   if (t.closest('[data-menu]')) return alternarMenu(true);
   if (t.closest('[data-cerrar-menu]') || t.closest('.lateral__item')) alternarMenu(false);
   if (t.closest('[data-campana]')) return ir('asistencia', { estado: 'sospechosa', desde: '2000-01-01' });

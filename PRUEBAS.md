@@ -172,6 +172,13 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 ### Android: actualización en vivo
 - [ ] Con el APK 1.5 instalado, sube una versión nueva al servidor (por ejemplo cambia `VERSION` en `config.js`). Abre la app con internet, ciérrala y vuelve a abrirla. **Esperado:** Perfil muestra la versión nueva sin reinstalar.
 
+### Roles y varias empresas
+- [ ] Entra al Hub con la cuenta de RH. **Esperado:** el menú no tiene Configuración ni Auditoría; en Sedes no hay «Nueva sede» ni «Editar».
+- [ ] Con tu cuenta (dueño): **Mis empresas → Nueva empresa**. **Esperado:** se crea con su código y te muestra la contraseña de su administrador.
+- [ ] Cambia de empresa con el selector del encabezado. **Esperado:** colaboradores, asistencia y todo el Hub son de la empresa elegida.
+- [ ] En **Mis empresas**, revisa las checadas de todas juntas y exporta el Excel.
+- [ ] En Configuración → Administradores de la segunda empresa, da de alta el correo de una cuenta de la primera. **Esperado:** «ya tenía cuenta» y esa persona ve las dos empresas.
+
 ### Gafete virtual
 - [ ] Hub → Colaboradores → Editar → **Gafete y emergencias**: sube una foto, elige tipo de sangre y escribe un contacto de emergencia. Guarda.
 - [ ] En la app de esa persona toca **Gafete** (Inicio). **Esperado:** su foto, nombre, puesto, número, año de ingreso, tipo de sangre, el QR y el reloj con segundos avanzando. Tócalo: se voltea y muestra el contacto de emergencia.
@@ -227,6 +234,8 @@ Usa los datos DEMO: empresa `demo`; Carla **2001 / 3456** (sitio, 150 m) y Ana *
 | `pruebas/encuestas.test.mjs` (API): anónima sin nombres y oculta con menos de 3, condicionales, una sola respuesta, NOM-035 Guía I (criterio de valoración), cerrar | ✅ |
 | `pruebas/antifraude.test.mjs` (API): selfie por sede y enlace firmado, sin selfie, selfie dañada, ubicación falsa, viaje imposible, selfie en home office | ✅ |
 | `pruebas/sistema.test.mjs` (API): salud del sistema, latido del cron, respaldo, descarga y restauración en una base vacía | ✅ |
+| `pruebas/roles.test.mjs` (API): RH hace el día a día pero no configura (403 en el servidor), roles al dar de alta, siempre queda un administrador, el dueño crea empresas y entra a cualquiera, checadas de todas las empresas, una cuenta con distinto rol en dos empresas | ✅ |
+| `pruebas/roles.e2e.cjs`: nueva empresa con su administrador, Mis empresas, selector de empresa, menú de RH y redirección, Sedes solo lectura | ✅ |
 | `pruebas/gafete.test.mjs` (API): ficha con tipo de sangre y emergencia, foto recortada, QR firmado (activo, alterado, de otra persona, reemplazado, baja), sin datos sensibles en la verificación | ✅ |
 | `pruebas/gafete.e2e.cjs`: foto y datos en el Hub, vista e impresión a tamaño credencial, gafete en la app con reloj en vivo, reverso, sin internet y verificación del QR | ✅ |
 | `pruebas/v15.e2e.cjs`: pedir vacaciones y checada olvidada en la app → aprobar en el Hub → aviso y saldo en la app; encuesta de clima de punta a punta; checar con selfie y verla en el Hub; prenómina con Excel; salud del sistema | ✅ |

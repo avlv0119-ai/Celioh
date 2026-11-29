@@ -1,7 +1,7 @@
 // Hub › Sedes: ubicación y geocerca elegidas tocando el mapa.
 
 import { api, esc, icono, dialogo, confirmar, aviso, mostrarErrorForm, cargando, vacio, errorEstado, fmtNum } from './comun.js';
-import { recargarCatalogos } from './hub.js';
+import { recargarCatalogos, esAdmin } from './hub.js';
 import { selectorUbicacion } from './mapa.js';
 
 const ZONAS = ['America/Monterrey', 'America/Mexico_City', 'America/Merida', 'America/Cancun', 'America/Chihuahua', 'America/Ciudad_Juarez', 'America/Mazatlan', 'America/Hermosillo', 'America/Tijuana', 'America/Matamoros', 'America/Ojinaga', 'America/Bahia_Banderas'];
@@ -10,7 +10,8 @@ export async function montar(cont, params) {
   cont.innerHTML = `
     <div class="pagina-cab">
       <div><h1>Sedes</h1><p>Cada sede define dónde pueden checar los colaboradores de sitio, su zona horaria y el clima de la app.</p></div>
-      <div class="filtros-linea"><button type="button" class="btn btn--primario" data-nueva>${icono('circle-plus', { tam: 20 })}<span>Nueva sede</span></button></div>
+      ${esAdmin() ? `<div class="filtros-linea"><button type="button" class="btn btn--primario" data-nueva>${icono('circle-plus', { tam: 20 })}<span>Nueva sede</span></button></div>`
+        : '<p class="texto-sec">Solo un administrador puede crear o cambiar sedes.</p>'}
     </div>
     <section data-lista>${cargando()}</section>`;
   const listaEl = cont.querySelector('[data-lista]');
@@ -31,8 +32,8 @@ export async function montar(cont, params) {
             <div><dt>Colaboradores</dt><dd class="num">${s.colaboradores}</dd></div>
           </dl>
           <div class="form__acciones">
-            <button type="button" class="btn btn--terciario" data-quitar="${s.id}">${icono('trash', { tam: 18 })}Quitar</button>
-            <button type="button" class="btn btn--secundario" data-editar="${s.id}">${icono('pencil', { tam: 18 })}Editar</button>
+            ${esAdmin() ? `<button type="button" class="btn btn--terciario" data-quitar="${s.id}">${icono('trash', { tam: 18 })}Quitar</button>` : ''}
+            ${esAdmin() ? `<button type="button" class="btn btn--secundario" data-editar="${s.id}">${icono('pencil', { tam: 18 })}Editar</button>` : ''}
           </div>
         </article>`).join('')}</div>` : vacio('Aún no hay sedes. Crea la primera tocando el mapa.', 'map');
     } catch (e) { listaEl.innerHTML = errorEstado(e.message); }

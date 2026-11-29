@@ -666,3 +666,39 @@ code { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 6px;
 .cron-guia__cmd { display: flex; align-items: center; gap: var(--s-2); }
 .cron-guia__cmd code, .cron-guia__pasos code { flex: 1; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: 8px; background: var(--ink); color: var(--cloud); font: 500 var(--fs-xs)/1.5 var(--font-mono); overflow-wrap: anywhere; }
 .cron-guia__pasos code { padding: 1px 6px; }
+
+/* -------------------------------------------------------------- 1.7: roles y varias empresas */
+.selector-empresa { position: relative; }
+.barra__empresa--boton { border: 1px solid var(--border); background: var(--surface); cursor: pointer; font: inherit; color: inherit; }
+.barra__empresa--boton:hover { border-color: var(--border-strong); }
+.selector-empresa__lista {
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 300px; max-height: 70vh; overflow: auto;
+  padding: var(--s-2); border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--sh-2);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.selector-empresa__lista[hidden] { display: none; }
+.selector-empresa__titulo { margin: 4px 8px 6px; font-size: var(--fs-xs); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+.selector-empresa__lista button, .selector-empresa__todas {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); width: 100%; padding: 10px 12px; border: 0; border-radius: 10px;
+  background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink); text-decoration: none;
+}
+.selector-empresa__lista button:hover, .selector-empresa__todas:hover { background: var(--celestial-50); }
+.selector-empresa__lista button[aria-checked="true"] { background: var(--celestial-100); }
+.selector-empresa__lista button span { display: flex; flex-direction: column; }
+.selector-empresa__lista small { color: var(--ink-3); font-size: var(--fs-xs); }
+.selector-empresa__todas { justify-content: flex-start; border-top: 1px solid var(--border); border-radius: 0 0 10px 10px; margin-top: 4px; font-weight: 700; color: var(--midnight); }
+.perfil-menu__quien .badge { align-self: flex-start; margin-top: 6px; }
+.campo__input--chico { min-height: 36px; padding: 0 var(--s-2); font-size: var(--fs-sm); }
+.empresas-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-4); margin: var(--s-4) 0 var(--s-6); }
+.empresa-card { display: flex; flex-direction: column; gap: var(--s-3); }
+.empresa-card--actual { border-color: var(--celestial); box-shadow: 0 0 0 2px var(--celestial-100); }
+.empresa-card--inactiva { opacity: 0.6; }
+.empresa-card__cab { display: flex; align-items: flex-start; gap: var(--s-3); }
+.empresa-card__cab > div { flex: 1; min-width: 0; }
+.empresa-card__cab h2 { margin: 0; font-size: var(--fs-lg); }
+.empresa-card__datos { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); margin: 0; }
+.empresa-card__datos div { display: flex; flex-direction: column; padding: var(--s-2); border-radius: 10px; background: var(--cloud-2); }
+.empresa-card__datos dt { font-size: var(--fs-xs); color: var(--ink-3); }
+.empresa-card__datos dd { margin: 0; font: 800 var(--fs-lg)/1.1 var(--font-ui); }
+.empresa-card__acciones { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: auto; }
+.empresas-checadas .filtros { border-bottom: 1px solid var(--border); }
